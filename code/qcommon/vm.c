@@ -74,9 +74,12 @@ VM_Init
 */
 void VM_Init( void )
 {
-	Cvar_Get( "vm_cgame", "2", CVAR_ARCHIVE );	// !@# SHIP WITH SET TO 2
-	Cvar_Get( "vm_game", "2", CVAR_ARCHIVE );	// !@# SHIP WITH SET TO 2
-	Cvar_Get( "vm_ui", "2", CVAR_ARCHIVE );		// !@# SHIP WITH SET TO 2
+	// Amiga port default: 0 (VMI_NATIVE) -- native .dll modules are what
+	// this build actually produces (no .qvm bytecode exists), and native
+	// is the right choice for this hardware's performance anyway.
+	Cvar_Get( "vm_cgame", "0", CVAR_ARCHIVE );
+	Cvar_Get( "vm_game", "0", CVAR_ARCHIVE );
+	Cvar_Get( "vm_ui", "0", CVAR_ARCHIVE );
 
 	Cmd_AddCommand ("vmprofile", VM_VmProfile_f );
 	Cmd_AddCommand ("vminfo", VM_VmInfo_f );
@@ -644,6 +647,8 @@ it will attempt to load as a system dll
 ================
 */
 
+extern void mglv3d_log(const char *msg);
+
 vm_t *VM_Create( const char *module, intptr_t (*systemCalls)(intptr_t *), vmInterpret_t interpret )
 {
 	vm_t		*vm;
@@ -690,24 +695,44 @@ vm_t *VM_Create( const char *module, intptr_t (*systemCalls)(intptr_t *), vmInte
 	do
 	{
 		retval = FS_FindVM(&startSearch, filename, sizeof(filename), module, (interpret == VMI_NATIVE));
-		
+
+		{
+			char vmdbg[192];
+			Com_sprintf(vmdbg, sizeof(vmdbg), "VM_Create(%s): requested interpret=%d, FS_FindVM retval=%d, filename=%s\n", module, (int)interpret, retval, filename);
+			mglv3d_log(vmdbg);
+		}
+
 		if(retval == VMI_NATIVE)
 		{
 			Com_Printf("Try loading dll file %s\n", filename);
 
 			vm->dllHandle = Sys_LoadDll(filename, vm->fqpath, &vm->entryPoint, VM_DllSyscall);
-			
+
 			if(vm->dllHandle)
 			{
+				char vmdbg[192];
+				Com_sprintf(vmdbg, sizeof(vmdbg), "VM_Create(%s): NATIVE dll loaded successfully -- %s\n", module, filename);
+				mglv3d_log(vmdbg);
+
 				vm->systemCall = systemCalls;
 				return vm;
 			}
-			
+
 			Com_Printf("Failed loading dll, trying next\n");
+
+			{
+				char vmdbg[192];
+				Com_sprintf(vmdbg, sizeof(vmdbg), "VM_Create(%s): Sys_LoadDll FAILED on %s, falling back to search for .qvm\n", module, filename);
+				mglv3d_log(vmdbg);
+			}
 		}
 
 		else if(retval == VMI_COMPILED)
 		{
+			char vmdbg[192];
+			Com_sprintf(vmdbg, sizeof(vmdbg), "VM_Create(%s): loading QVM BYTECODE instead of native (retval was VMI_COMPILED, not VMI_NATIVE)\n", module);
+			mglv3d_log(vmdbg);
+
 			vm->searchPath = startSearch;
 
 			if((header = VM_LoadQVM(vm, qtrue, qfalse)))

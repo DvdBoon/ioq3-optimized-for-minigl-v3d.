@@ -3286,13 +3286,21 @@ CL_InitRenderer
 */
 void CL_InitRenderer( void )
 {
+	// Startup-hang diagnostic (2026-08-18) -- see
+	// project_minigl_v3d_ioq3_quake3_startup_hang.md.
+	extern void mglv3d_log(const char *msg);
+
 	// this sets up the renderer and calls R_Init
 	re.BeginRegistration( &cls.glconfig );
+	mglv3d_log("CL_InitRenderer: re.BeginRegistration returned\n");
 
 	// load character sets
 	cls.charSetShader = re.RegisterShader( "gfx/2d/bigchars" );
+	mglv3d_log("CL_InitRenderer: RegisterShader(bigchars) returned\n");
 	cls.whiteShader = re.RegisterShader( "white" );
+	mglv3d_log("CL_InitRenderer: RegisterShader(white) returned\n");
 	cls.consoleShader = re.RegisterShader( "console" );
+	mglv3d_log("CL_InitRenderer: RegisterShader(console) returned -- CL_InitRenderer complete\n");
 	g_console_field_width = cls.glconfig.vidWidth / SMALLCHAR_WIDTH - 2;
 	g_consoleField.widthInChars = g_console_field_width;
 }
@@ -3307,6 +3315,12 @@ This is the only place that any of these functions are called from
 */
 void CL_StartHunkUsers( qboolean rendererOnly )
 {
+	// Startup-hang diagnostic (2026-08-18) -- see
+	// project_minigl_v3d_ioq3_quake3_startup_hang.md. CL_InitRenderer
+	// itself is confirmed complete on hardware; continuing past it into
+	// previously-unlogged territory (sound init, ui module load).
+	extern void mglv3d_log(const char *msg);
+
 	if (!com_cl_running) {
 		return;
 	}
@@ -3319,22 +3333,27 @@ void CL_StartHunkUsers( qboolean rendererOnly )
 	{
 		cls.rendererStarted = qtrue;
 		CL_InitRenderer();
+		mglv3d_log("CL_StartHunkUsers: CL_InitRenderer returned\n");
 	}
 
 	if ( rendererOnly ) {
+		mglv3d_log("CL_StartHunkUsers: rendererOnly, returning\n");
 		return;
 	}
 
 	if ( !cls.soundStarted )
 	{
 		cls.soundStarted = qtrue;
+		mglv3d_log("CL_StartHunkUsers: before S_Init\n");
 		S_Init();
+		mglv3d_log("CL_StartHunkUsers: S_Init returned\n");
 	}
 
 	if ( !cls.soundRegistered )
 	{
 		cls.soundRegistered = qtrue;
 		S_BeginRegistration();
+		mglv3d_log("CL_StartHunkUsers: S_BeginRegistration returned\n");
 	}
 
 	if( com_dedicated->integer ) {
@@ -3344,7 +3363,9 @@ void CL_StartHunkUsers( qboolean rendererOnly )
 	if ( !cls.uiStarted )
 	{
 		cls.uiStarted = qtrue;
+		mglv3d_log("CL_StartHunkUsers: before CL_InitUI\n");
 		CL_InitUI();
+		mglv3d_log("CL_StartHunkUsers: CL_InitUI returned -- CL_StartHunkUsers complete\n");
 	}
 }
 

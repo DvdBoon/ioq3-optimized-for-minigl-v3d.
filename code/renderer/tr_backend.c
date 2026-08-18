@@ -21,6 +21,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "tr_local.h"
 
+extern void mglv3d_log(const char *msg);
+
 #ifdef AMIGAOS
 #include <mgl/mglmacros.h>
 #endif
@@ -835,7 +837,20 @@ void RB_SetGL2D (void)
 	GL_Cull(CT_TWO_SIDED);
 
 	//qglDisable( GL_CLIP_PLANE0 ); // Cowcat
-	//qglDisable(MGL_PERSPECTIVE_MAPPING); // TEST for minigl - Cowcat
+
+	/* FIX (2026-08-18): glquake's own proven, hardware-confirmed AmigaOS
+	 * 2D setup (gl_draw.c's GL_Set2D) unconditionally disables
+	 * MGL_PERSPECTIVE_MAPPING for all 2D drawing -- Cowcat's own
+	 * commented-out line here ("TEST for minigl") suggests this was
+	 * already suspected but never enabled. MGL_FLATFAN (used by
+	 * RE_StretchRaw for cinematics, and other 2D screen-space quads)
+	 * bypasses the normal transform pipeline and expects affine, not
+	 * perspective-correct, texture mapping -- leaving perspective
+	 * mapping on for 2D draws is exactly the kind of mismatch that
+	 * produces garbled/invisible output with no error anywhere. */
+	#if defined(AMIGAOS)
+	qglDisable(MGL_PERSPECTIVE_MAPPING);
+	#endif
 
 	// set time for 2D shaders
 	backEnd.refdef.time = ri.Milliseconds();
@@ -899,6 +914,19 @@ void RE_StretchRaw (int x, int y, int w, int h, int cols, int rows, const byte *
 
 	RB_SetGL2D();
 
+	/* FIX (2026-08-18, black-screen root cause): R_Init (tr_init.c) enables
+	 * GL_VERTEX_ARRAY client state once, permanently, for this engine's own
+	 * tessellated rendering -- but MiniGLV3D's GLEnd (vertexbuffer_min.c)
+	 * treats ANY active GLCS_VERTEX client state as "this glBegin/End
+	 * sequence used glArrayElement", dispatching through GLDrawElements/
+	 * ElementIndex instead of the normal immediate-mode CurrentDraw path --
+	 * for every plain glVertex-based sequence, forever, once R_Init has
+	 * run. Disabling it around this function's own plain-glVertex2f
+	 * sequences (never glArrayElement) restores the intended immediate-mode
+	 * dispatch; re-enabled below before returning so the engine's own
+	 * tessellated draws keep working exactly as before. */
+	qglDisableClientState( GL_VERTEX_ARRAY );
+
 	qglColor3f( tr.identityLight, tr.identityLight, tr.identityLight );
 
 	#if defined(AMIGAOS)
@@ -916,6 +944,11 @@ void RE_StretchRaw (int x, int y, int w, int h, int cols, int rows, const byte *
 	qglTexCoord2f ( 0.5f / cols, ( rows - 0.5f ) / rows );
 	qglVertex2f (x, y+h);
 	qglEnd ();
+
+	/* Restore -- re-enable GL_VERTEX_ARRAY client state so this engine's
+	 * own tessellated draws (which expect it permanently on) keep working
+	 * exactly as before. See the disable's own comment above. */
+	qglEnableClientState( GL_VERTEX_ARRAY );
 }
 
 	
@@ -1264,7 +1297,22 @@ static const void *RB_SwapBuffers( const void *data )
 
 	//GLimp_LogComment( "***************** RB_SwapBuffers *****************\n\n\n" ); // Cowcat
 
-	GLimp_EndFrame();
+	{
+		static int logCount = 0;
+
+		if (logCount < 8)
+		{
+			mglv3d_log("RB_SwapBuffers: before GLimp_EndFrame\n");
+		}
+
+		GLimp_EndFrame();
+
+		if (logCount < 8)
+		{
+			mglv3d_log("RB_SwapBuffers: GLimp_EndFrame returned\n");
+			logCount++;
+		}
+	}
 
 	backEnd.projection2D = qfalse;
 

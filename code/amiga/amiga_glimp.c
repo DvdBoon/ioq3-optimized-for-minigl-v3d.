@@ -79,13 +79,21 @@ extern qboolean mouse_avail;
 extern qboolean mhandler;
 qboolean windowmode; // IN_Frame check
 
+// Startup-hang diagnostic (2026-08-18): disk log, since the reported
+// hang leaves the screen locked with no way to switch away and see any
+// other output. Remove once the hang is confirmed fixed on hardware --
+// see project_minigl_v3d_ioq3_quake3_startup_hang.md.
+extern void mglv3d_log(const char *msg);
+
 static qboolean GLW_StartDriverAndSetMode( int mode, int colorbits, qboolean fullscreen )
 {
 	//BOOL useStencil = /*TRUE*/ FALSE;
 	int depth;
 
+	mglv3d_log("GLW_StartDriverAndSetMode: enter\n");
+
 	ri.Printf(PRINT_ALL, "...setting mode %d:", mode);
-	
+
 	if (!R_GetModeInfo( &glConfig.vidWidth, &glConfig.vidHeight, &glConfig.windowAspect, mode))
 	{
 		ri.Printf(PRINT_ALL, " invalid mode\n");
@@ -107,6 +115,7 @@ static qboolean GLW_StartDriverAndSetMode( int mode, int colorbits, qboolean ful
 	r_mintriarea = Cvar_Get("r_mintriarea", "0", CVAR_ARCHIVE | CVAR_LATCH);
 
 	mglChoosePixelDepth(depth); // default 16
+	mglv3d_log("after mglChoosePixelDepth\n");
 
 	if(!fullscreen)
 	{
@@ -115,15 +124,17 @@ static qboolean GLW_StartDriverAndSetMode( int mode, int colorbits, qboolean ful
 	}
 
 	else
-	{	
+	{
 		mglChooseWindowMode(GL_FALSE);
 		Cvar_Set("r_glbuffers", "3");
 
 		if (r_closeworkbench->value)
-			mglProposeCloseDesktop(GL_TRUE);	
+			mglProposeCloseDesktop(GL_TRUE);
 	}
+	mglv3d_log("after mglChooseWindowMode\n");
 
 	mglChooseNumberOfBuffers( (int)r_glbuffers->value );
+	mglv3d_log("after mglChooseNumberOfBuffers\n");
 
 	if(r_guardband->value)
 	{
@@ -136,6 +147,7 @@ static qboolean GLW_StartDriverAndSetMode( int mode, int colorbits, qboolean ful
 		mglChooseGuardBand(GL_FALSE);
 		ri.Printf(PRINT_ALL, "guardband off\n");
 	}
+	mglv3d_log("after mglChooseGuardBand\n");
 
 	/*
 	** surgeon: The highest number of verts is 4096
@@ -160,13 +172,17 @@ static qboolean GLW_StartDriverAndSetMode( int mode, int colorbits, qboolean ful
 	*/
 
 	mglChooseVertexBufferSize( (int)r_vertexbuffersize->value ); // 2048 - 4096 - 16384 //
+	mglv3d_log("after mglChooseVertexBufferSize\n");
 
 	ri.Printf(PRINT_ALL, "vertexbuffersize %d\n", (int)r_vertexbuffersize->value );
 
+	mglv3d_log("before mglCreateContext\n");
 	if(!mglCreateContext(0, 0, glConfig.vidWidth, glConfig.vidHeight))
 	{
+		mglv3d_log("mglCreateContext FAILED\n");
 		return qfalse;
 	}
+	mglv3d_log("after mglCreateContext (succeeded)\n");
 
 	if (fullscreen) // && r_glbuffers->value == 3)
 	{
@@ -181,8 +197,10 @@ static qboolean GLW_StartDriverAndSetMode( int mode, int colorbits, qboolean ful
 		mglEnableSync(GL_TRUE);
 		windowmode = qtrue;
 	}
+	mglv3d_log("after mglEnableSync\n");
 
 	mglLockMode(MGL_LOCK_SMART);
+	mglv3d_log("after mglLockMode\n");
 
 	/*
 	if (r_finish)
@@ -225,11 +243,15 @@ static qboolean GLW_StartDriverAndSetMode( int mode, int colorbits, qboolean ful
 		ri.Printf(PRINT_ALL, "MinTriArea: %1.1f\n", r_mintriarea->value);
 	}
 	//
-	
-	// clear - Cowcat
-	qglClearColor(0,0,0,1);
-	qglClear(GL_COLOR_BUFFER_BIT);
 
+	// clear moved out of here (diagnostic, 2026-08-18) -- see
+	// project_minigl_v3d_ioq3_quake3_startup_hang.md. Was previously
+	// right here, meaning Q3 did real GPU clear/submit work before
+	// window/IDCMP setup was finished, unlike glquake's proven-safe
+	// ordering (only a trivial glEnable(GL_DITHER) in the equivalent
+	// spot). Now issued in GLimp_Init, after ModifyIDCMP.
+
+	mglv3d_log("GLW_StartDriverAndSetMode: return qtrue\n");
 	return qtrue;
 }
 	
@@ -434,12 +456,30 @@ static void GLW_InitExtensions( void )
 	}
 }
 
+/* BUILD VERSION MARKER: bumped by hand on every rebuild, same permanent
+ * convention as glquake's own MGLV3D_GLQUAKE_BUILD_VERSION (gl_vidamiga.c)
+ * and Quake2's own REF_GL_BUILD_VERSION (gl_rmain.c) -- logged
+ * unconditionally, first thing GLimp_Init does, so a captured
+ * mglv3d_debug.log (or Sashimi/console output) can always be checked
+ * against the exact source state that produced it. Must NOT be gated by
+ * any logging-disable flag. Also baked into the output binary's own
+ * filename (link_p5_main_gcc.sh) so the two always agree. */
+#define QUAKE3_BUILD_VERSION 8
+
 void GLimp_Init(void)
 {
 	char buf[1024];
+	char buildbuf[64];
+
+	sprintf(buildbuf, "===== quake3-68k-gcc BUILD VERSION %d =====\n", QUAKE3_BUILD_VERSION);
+	mglv3d_log(buildbuf);
+	ri.Printf(PRINT_ALL, "%s", buildbuf);
+
 	ri.Printf(PRINT_ALL, "Initializing OpenGL subsystem\n");
-	
+	mglv3d_log("GLimp_Init: enter\n");
+
 	GLW_StartOpenGL();
+	mglv3d_log("GLimp_Init: GLW_StartOpenGL returned\n");
 
 	// get our config strings
 	Q_strncpyz( glConfig.vendor_string, (char *)qglGetString (GL_VENDOR), sizeof( glConfig.vendor_string ) );
@@ -468,19 +508,39 @@ void GLimp_Init(void)
 	}
 	
 	GLW_InitExtensions();
+	mglv3d_log("GLimp_Init: after GLW_InitExtensions\n");
 	GLW_InitGamma();
 
-	win = mglGetWindowHandle();
+	// mglGetWindowHandle() returns NULL in fullscreen mode (confirmed
+	// twice already in this project: Quake2's MGLMainLoop crash, glquake's
+	// keyboard-not-working bug) -- this call site dereferenced it
+	// unchecked (win->Flags below), which on real hardware manifests as
+	// exactly this kind of screen-locked hang rather than a clean crash.
+	// mglGetInputWindowHandle() is the already-existing fix for this.
+	win = mglGetInputWindowHandle();
+	mglv3d_log(win ? "GLimp_Init: mglGetInputWindowHandle non-NULL\n" : "GLimp_Init: mglGetInputWindowHandle is NULL!\n");
 
 	ModifyIDCMP(win, IDCMP_RAWKEY|IDCMP_MOUSEBUTTONS|IDCMP_MOUSEMOVE|IDCMP_DELTAMOVE);
+	mglv3d_log("GLimp_Init: after ModifyIDCMP\n");
 	win->Flags |= WFLG_REPORTMOUSE;
 
 	Sys_EventPort = win->UserPort;
 
+	// clear moved here (diagnostic, 2026-08-18) from the end of
+	// GLW_StartDriverAndSetMode -- now issued only after window/IDCMP
+	// setup is fully done, matching glquake's own proven-safe ordering
+	// (see project_minigl_v3d_ioq3_quake3_startup_hang.md).
+	mglv3d_log("GLimp_Init: before qglClearColor/qglClear\n");
+	qglClearColor(0,0,0,1);
+	qglClear(GL_COLOR_BUFFER_BIT);
+	mglv3d_log("GLimp_Init: qglClearColor/qglClear returned\n");
+
+	mglv3d_log("GLimp_Init: before IN_Init\n");
 	IN_Init(); // was in amiga_main/sys_init ---
+	mglv3d_log("GLimp_Init: IN_Init returned -- init complete\n");
 
 	ri.Printf(PRINT_ALL, "... Sys_EventPort at %p\n", Sys_EventPort);
-}		
+}
 
 void GLimp_Shutdown(void)
 {
@@ -504,14 +564,120 @@ void GLimp_LogComment( char *comment )
 
 void GLimp_EndFrame(void)
 {
+	static int logCount = 0;
+	extern int g_mglv3d_last_render_wait_result;
+
 	if (r_finish->modified)
 	{
 		mglEnableSync(r_finish->integer);
 		r_finish->modified = qfalse;
 	}
 
+	if (logCount < 8)
+	{
+		mglv3d_log("GLimp_EndFrame: before mglSwitchDisplay\n");
+	}
+
 	//mglUnlockDisplay(); // why if we are using SMART lock ? - Cowcat
 	mglSwitchDisplay();
+
+	if (logCount < 8)
+	{
+		mglv3d_log("GLimp_EndFrame: mglSwitchDisplay returned\n");
+		logCount++;
+	}
+
+	/* A real V3D render-pipeline stall (control thread genuinely wedged)
+	 * never recovers on its own -- every subsequent frame's deferred wait
+	 * (MGLFlushPendingRender, context.c) would just fail the same way
+	 * forever, looking like a soft lockup to the user instead of a clean
+	 * exit. Matches Quake2's own GLimp_EndFrame (gla_imp.c) check of this
+	 * same sticky flag.
+	 *
+	 * HW-CONFIRMED (2026-08-18): calling ri.Error(ERR_FATAL, ...) here
+	 * crashes with a real Amiga Guru (81000005), reproducible from a
+	 * clean cold boot -- ri.Error routes through Com_Error(ERR_FATAL,...)
+	 * (common.c), which runs VM_Forced_Unload_Start/CL_Shutdown/
+	 * SV_Shutdown/Com_Shutdown before finally calling Sys_Error -- a large
+	 * amount of engine teardown code this port has NEVER exercised before
+	 * (nothing had ever reached a fatal error this way until this check
+	 * existed), likely still assuming subsystems are further along than
+	 * they are this early (right at the start UI, cgame/game VMs not yet
+	 * loaded). Quake2's own equivalent (ri.Sys_Error) does NOT have this
+	 * problem -- Quake2's architecture routes it directly to the
+	 * platform's own minimal Sys_Error, with no engine-wide teardown at
+	 * all. Call Sys_Error() directly here too, bypassing Com_Error's
+	 * whole chain entirely -- matches Quake2's actual (safe) behavior,
+	 * and doing LESS on the way out is the right instinct anyway when
+	 * bailing out because the GPU itself may be wedged.
+	 *
+	 * HW-CONFIRMED round 2 (2026-08-18): no guru this time, but the real
+	 * Amiga screen stayed locked/open after exit -- user: "you didn't
+	 * unlock the screen on exit." Root cause: Sys_Error -> Sys_Exit
+	 * (amiga_main.c) only does NET_Shutdown/LeaveAmigaLibs/exit() -- it
+	 * never calls GLimp_Shutdown(), so mglDeleteContext()/MGLTerm() (the
+	 * calls that actually close the screen MiniGLV3D opened) never run.
+	 * The disk log confirms MGLFlushPendingRender's own STALL DIAG dump
+	 * completes in full, including its unconditional bitmapLock release
+	 * (context.c) -- that per-frame DMA-safety lock is NOT what's stuck;
+	 * it's the screen/window itself, only ever closed via the normal
+	 * GLimp_Shutdown() path, which this bail-out never reached. Call it
+	 * explicitly here first -- it's the SAME proven teardown the normal
+	 * exit path already uses (IN_Shutdown/GLW_RestoreGamma/GLW_Shutdown
+	 * -> mglDeleteContext/MGLTerm), not new/untested code like Com_Error's
+	 * chain was.
+	 *
+	 * HW-CONFIRMED round 3 (2026-08-18): GLimp_Shutdown() ALSO crashed with
+	 * the SAME Guru 81000005 -- twice now, from two different "run the
+	 * proper teardown" attempts (Com_Error's chain, and now
+	 * mglDeleteContext/MGLTerm). User correctly shot down my first theory
+	 * (freeing memory a still-in-flight GPU might read/write) -- a
+	 * genuinely STALLED control thread isn't concurrently doing anything,
+	 * there's no race to corrupt via. The real, better-grounded
+	 * explanation, matching this exact guru code's own history in this
+	 * project (see project_minigl_v3d_uif_texture_padding_fix.md's "Bug
+	 * 3" -- teardown code was thoroughly bisected and exonerated there;
+	 * the real cause was a texture-allocation bug corrupting the heap
+	 * much earlier, only ever detected later by whichever alloc/free call
+	 * happened to walk the damaged free-list): freeing ANYTHING via
+	 * MGLDeleteContext's chain (tex_FreeTextures/v3d_context_free/
+	 * v3d_free/FreeMtex/its own individual buffer frees) risks tripping
+	 * over pre-existing corruption from earlier in the run, regardless of
+	 * GPU state. The actual fix doesn't need any of those frees at all:
+	 * AmigaOS reclaims this whole process's own memory automatically on
+	 * exit() -- the ONLY thing that needs explicit closing is the Screen/
+	 * Window itself (a cross-process Intuition resource, not auto-
+	 * reclaimed). mglEmergencyCloseScreen() (context.c) does exactly that
+	 * and nothing else -- sidesteps the "which specific free is unsafe"
+	 * question entirely by never calling any of them.
+	 *
+	 * HW-CONFIRMED round 4 (2026-08-18): a DIFFERENT bug, found via the
+	 * startup bisection (test_exitstage) built for the memory-corruption
+	 * question -- stage 4 (right after S_Init/Paula) works cleanly once,
+	 * but launching the SAME binary again immediately (no reboot) gurus,
+	 * while stages 1-3 (before sound init) can be relaunched any number
+	 * of times with no issue. Root cause: SNDDMA_Init (amiga_snd.c)
+	 * installs a real interrupt vector (SetIntVector) for the Paula audio
+	 * interrupt; SNDDMA_Shutdown (same file) is the only thing that
+	 * restores it, and it's normally reached via S_Shutdown() ->
+	 * CL_Shutdown() -> Com_Error's full chain -- exactly the chain this
+	 * bail-out deliberately skips (it gurus for unrelated GPU-memory
+	 * reasons). Skipping it here left the Paula interrupt vector pointing
+	 * into THIS process's about-to-be-freed image; the NEXT launch's
+	 * audio interrupt (or leftover DMA) then calls into memory that
+	 * belongs to a different process now -- a real, separate bug from the
+	 * screen/memory one above, not another instance of it. S_Shutdown()
+	 * itself (snd_main.c) is minimal and safe to call in isolation (sound
+	 * interface shutdown, zero a struct, remove console commands) --
+	 * nothing GPU/memory-adjacent like Com_Error's chain. */
+	if (g_mglv3d_last_render_wait_result != 0)
+	{
+		extern void S_Shutdown(void);
+		S_Shutdown();
+		mglEmergencyCloseScreen();
+		Sys_Error("V3D render pipeline stalled (wait result=%d, 1=error 2=timeout) -- exiting cleanly rather than soft-locking\n",
+			g_mglv3d_last_render_wait_result);
+	}
 
 	/*
 	if (!r_fullscreen->integer && !in_nograb->integer)

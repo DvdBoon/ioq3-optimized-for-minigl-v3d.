@@ -53,6 +53,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 //#define MAX_VIDEO_HANDLES	16 // now on tr_types.h
 
 extern glconfig_t glConfig;
+extern void mglv3d_log(const char *msg);
 
 static void RoQ_init( void );
 
@@ -1678,9 +1679,16 @@ int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBi
 	cinTable[currentHandle].ROQSize = 0;
 	cinTable[currentHandle].ROQSize = FS_FOpenFileRead (cinTable[currentHandle].fileName, &cinTable[currentHandle].iFile, qtrue);
 
+	{
+		char vmdbg[192];
+		Com_sprintf(vmdbg, sizeof(vmdbg), "CIN_PlayCinematic: FS_FOpenFileRead(%s) returned size=%d\n", cinTable[currentHandle].fileName, cinTable[currentHandle].ROQSize);
+		mglv3d_log(vmdbg);
+	}
+
 	if (cinTable[currentHandle].ROQSize<=0)
 	{
 		Com_DPrintf("play(%s), ROQSize<=0\n", arg);
+		mglv3d_log("CIN_PlayCinematic: file not found or empty -- returning -1\n");
 		cinTable[currentHandle].fileName[0] = 0;
 		return -1;
 	}
@@ -1716,6 +1724,12 @@ int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBi
 
 	RoQID = (unsigned short)(cin.file[0]) + (unsigned short)(cin.file[1])*256;
 
+	{
+		char vmdbg[128];
+		Com_sprintf(vmdbg, sizeof(vmdbg), "CIN_PlayCinematic: RoQID=0x%04x (expect 0x1084)\n", (int)RoQID);
+		mglv3d_log(vmdbg);
+	}
+
 	if (RoQID == 0x1084)
 	{
 		RoQ_init();
@@ -1726,16 +1740,18 @@ int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBi
 
 		if (cinTable[currentHandle].alterGameState)
 			clc.state = CA_CINEMATIC;
-		
+
 		Con_Close();
 
 		if(!cinTable[currentHandle].silent)
 			s_rawend[0] = s_soundtime;
 
+		mglv3d_log("CIN_PlayCinematic: valid RoQ header, FMV_PLAY armed -- returning real handle\n");
 		return currentHandle;
 	}
 
 	Com_DPrintf("trFMV::play(), invalid RoQ ID\n");
+	mglv3d_log("CIN_PlayCinematic: INVALID RoQ ID -- shutting down, returning -1\n");
 
 	RoQShutdown();
 	return -1;
@@ -1854,6 +1870,18 @@ void CIN_DrawCinematic (int handle)
 {
 	float	x, y, w, h;
 	byte	*buf;
+	static int s_draw_trace = 0;
+
+	if (s_draw_trace < 8)
+	{
+		char vmdbg[160];
+		Com_sprintf(vmdbg, sizeof(vmdbg), "CIN_DrawCinematic: call #%d, handle=%d status=%d buf=%s\n",
+		            s_draw_trace, handle,
+		            (handle >= 0 && handle < MAX_VIDEO_HANDLES) ? (int)cinTable[handle].status : -1,
+		            (handle >= 0 && handle < MAX_VIDEO_HANDLES && cinTable[handle].buf) ? "non-NULL" : "NULL");
+		mglv3d_log(vmdbg);
+		s_draw_trace++;
+	}
 
 	if (handle < 0 || handle>= MAX_VIDEO_HANDLES || cinTable[handle].status == FMV_EOF)
 		return;
@@ -1913,13 +1941,28 @@ void CL_PlayCinematic_f(void)
 
 	CL_handle = CIN_PlayCinematic( arg, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, bits );
 
+	{
+		char vmdbg[160];
+		Com_sprintf(vmdbg, sizeof(vmdbg), "CL_PlayCinematic_f: CIN_PlayCinematic(%s) returned handle=%d\n", arg, CL_handle);
+		mglv3d_log(vmdbg);
+	}
+
 	if (CL_handle >= 0)
 	{
+		mglv3d_log("CL_PlayCinematic_f: entering wait-for-first-frame loop (no timeout)\n");
+
 		do
 		{
 			SCR_RunCinematic();
 
 		} while (cinTable[currentHandle].buf == NULL && cinTable[currentHandle].status == FMV_PLAY); // wait for first frame (load codebook and sound)
+
+		{
+			char vmdbg[160];
+			Com_sprintf(vmdbg, sizeof(vmdbg), "CL_PlayCinematic_f: wait loop exited -- buf=%s status=%d (1=IDLE,2=PLAY,3=EOF,4=LOOPED)\n",
+			            cinTable[currentHandle].buf ? "non-NULL" : "NULL", (int)cinTable[currentHandle].status);
+			mglv3d_log(vmdbg);
+		}
 	}
 }
 

@@ -18,6 +18,8 @@ GCC=/d/amiga-gcc/bin/m68k-amigaos-gcc
 LIBM020='D:\amiga-gcc\m68k-amigaos\clib2\lib\libm020'
 OUT_WIN='D:\v3d_driver\ioq3-master\ioquake3_objs_68k_gcc'
 OUT=/d/v3d_driver/ioq3-master/ioquake3_objs_68k_gcc
+BUILDOUT_WIN='D:\v3d_driver\ioq3-master\build_output'
+mkdir -p /d/v3d_driver/ioq3-master/build_output
 
 # Glob expansion is bash-native (POSIX paths) but every file argument
 # passed to this gcc.exe must be a real Windows path (confirmed: it is
@@ -29,7 +31,12 @@ for f in "${ALLOBJS_POSIX[@]}"; do
 done
 echo "total objects to link: ${#ALLOBJS_WIN[@]}"
 
-$GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$OUT_WIN\quake3-68k-gcc" \
+# Build number matches QUAKE3_BUILD_VERSION (code/amiga/amiga_glimp.c's
+# GLimp_Init) -- bump both together on every rebuild, same permanent
+# convention as glquake_gcc_O3_m881_v89 / ref_gl_v135_showcase.dll.
+QUAKE3_BUILD_VERSION=8
+
+$GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$BUILDOUT_WIN\quake3-68k-gcc-v${QUAKE3_BUILD_VERSION}" \
   "${ALLOBJS_WIN[@]}" \
   -L"$LIBM020" -lm881 -lm -lc -lnet -lamiga
-echo "LINK exit=$? -- output: $OUT_WIN\quake3-68k-gcc"
+echo "LINK exit=$? -- output: $BUILDOUT_WIN\quake3-68k-gcc-v${QUAKE3_BUILD_VERSION}"

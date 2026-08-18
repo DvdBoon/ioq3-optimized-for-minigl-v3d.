@@ -1317,10 +1317,13 @@ CL_InitUI
 */
 #define UI_OLD_API_VERSION	4
 
+extern void mglv3d_log(const char *msg);
+
 void CL_InitUI( void )
 {
 	int		v;
 	vmInterpret_t	interpret;
+	char		dbgbuf[128];
 
 	// load the dll or bytecode
 	interpret = Cvar_VariableValue( "vm_ui" );
@@ -1332,7 +1335,12 @@ void CL_InitUI( void )
 			interpret = VMI_COMPILED;
 	}
 
+	Com_sprintf(dbgbuf, sizeof(dbgbuf), "CL_InitUI: vm_ui cvar interpret=%d (0=NATIVE,1=BYTECODE,2=COMPILED)\n", (int)interpret);
+	mglv3d_log(dbgbuf);
+
 	uivm = VM_Create( "ui", CL_UISystemCalls, interpret );
+
+	mglv3d_log(uivm ? "CL_InitUI: VM_Create(ui) succeeded\n" : "CL_InitUI: VM_Create(ui) FAILED -- uivm is NULL\n");
 
 	if ( !uivm )
 	{
@@ -1342,16 +1350,21 @@ void CL_InitUI( void )
 	// sanity check
 	v = VM_Call( uivm, UI_GETAPIVERSION );
 
+	Com_sprintf(dbgbuf, sizeof(dbgbuf), "CL_InitUI: UI_GETAPIVERSION returned %d (expect %d)\n", v, UI_API_VERSION);
+	mglv3d_log(dbgbuf);
+
 	if (v == UI_OLD_API_VERSION)
 	{
 //		Com_Printf(S_COLOR_YELLOW "WARNING: loading old Quake III Arena User Interface version %d\n", v );
 		// init for this gamestate
+		mglv3d_log("CL_InitUI: before VM_Call(UI_INIT) [old API path]\n");
 		VM_Call( uivm, UI_INIT, (clc.state >= CA_AUTHORIZING && clc.state < CA_ACTIVE));
+		mglv3d_log("CL_InitUI: VM_Call(UI_INIT) returned [old API path]\n");
 	}
 
 	else if (v != UI_API_VERSION)
 	{
-		// Free uivm now, so UI_SHUTDOWN doesn´t get called later.
+		// Free uivm now, so UI_SHUTDOWN doesnï¿½t get called later.
 		VM_Free( uivm );
 		uivm = NULL;
 
@@ -1362,7 +1375,9 @@ void CL_InitUI( void )
 	else
 	{
 		// init for this gamestate
+		mglv3d_log("CL_InitUI: before VM_Call(UI_INIT)\n");
 		VM_Call( uivm, UI_INIT, (clc.state >= CA_AUTHORIZING && clc.state < CA_ACTIVE) );
+		mglv3d_log("CL_InitUI: VM_Call(UI_INIT) returned\n");
 	}
 
 }

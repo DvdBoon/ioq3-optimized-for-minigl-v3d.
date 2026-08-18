@@ -20,6 +20,26 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
 
+/*
+** amiga_snd.c -- Paula sound driver (2026-08-18)
+**
+** The original AHI-based implementation is parked, not deleted --
+** see code/amiga/amiga_snd_ahi.c.test and
+** project_minigl_v3d_ioq3_ahi_sound_parked.md. AHI was never actually
+** hardware-proven in this project (its own "recycled Quake 2 code"
+** comment was about unrelated code -- this project's real Quake2 uses
+** SDL, not AHI) and was the leading suspect for a non-deterministic
+** startup hang that localized inside S_Init on real hardware.
+**
+** Ported from D:\v3d_driver\glquake\snd_paula.c (Frank Wille, modified
+** by Matt Hey), glquake's real default sound path (AHI there is
+** opt-in via -ahi, Paula is the proven default) -- including the
+** hardware-confirmed `volatile` fix on aud_start_time (see
+** project_minigl_v3d_aud_start_time_volatile_bug.md): without it, GCC
+** is free to hoist the busy-wait's read out of the loop and spin
+** forever regardless of whether the interrupt ever fires.
+*/
+
 #include "../client/client.h"
 #include "../client/snd_local.h"
 
@@ -27,98 +47,190 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #pragma pack(push,2)
 
+#include <exec/exec.h>
+#include <exec/memory.h>
+#include <exec/tasks.h>
+#include <exec/interrupts.h>
+#include <exec/libraries.h>
+#include <devices/audio.h>
+#include <devices/timer.h>
+#include <hardware/custom.h>
+#include <hardware/cia.h>
+#include <hardware/intbits.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <proto/timer.h>
-#include <proto/ahi.h>
-
-#ifdef __PPC__
-#if defined(__GNUC__)
-#include <powerpc/powerpc_protos.h>
-#else
-#include <powerpc/powerpc.h>
-#include <proto/powerpc.h>
-#endif 
-#endif
+#include <clib/alib_protos.h>
+#include <graphics/gfxbase.h>
 
 #pragma pack(pop)
 
-/* Implemented 100% on recycled Quake 2 code */
+extern void mglv3d_log(const char *msg);
 
-#if 0 // Cowcat - actual callback function manually converted to hexadecimal from a 68k vbcc compiled object...
+#define NSAMPLES 0x8000
 
-#include <devices/ahi.h>
-#include <utility/hooks.h>
+#define CLOCK_PAL	3546895
+#define CLOCK_NTSC	3579545
 
-ULONG callback( __reg("a0") struct Hook *hook, __reg("a1") struct AHIEffChannelInfo *info )
+/* custom chip base address */
+static volatile struct Custom *custom = (struct Custom *)0xdff000;
+
+/* CIA A base address */
+static volatile struct CIA *cia_a = (struct CIA *)0xbfe001;
+
+static UBYTE *dmabuf = NULL;
+static UWORD period;
+static BYTE audio_dev = -1;
+static float speed;
+static struct MsgPort *audioport1 = NULL, *audioport2 = NULL;
+static struct IOAudio *audio1 = NULL, *audio2 = NULL;
+static struct Interrupt AudioInt;
+static struct Interrupt *OldInt = NULL;
+static UWORD OldINTENA = 0;
+static UWORD aud_intflag;
+static UBYTE saved_filter;
+
+static long sysclock = CLOCK_PAL;
+
+/* GetSysTime()'s direct-LVO call needs a real, properly-opened
+   timer.device base in a global named exactly TimerBase (confirmed by
+   linking: an undefined-reference error, not a FindName-returns-NULL
+   runtime issue -- nothing else in this program exports that symbol
+   with external linkage, amiga_shared.c's own copy is file-static).
+   Opened here the same way glquake's sys_amiga.c does it (real
+   CreateMsgPort/CreateIORequest/OpenDevice(TIMERNAME,...) sequence,
+   not just a FindName lookup of an already-resident device) since
+   that's this project's own proven-on-this-hardware mechanism. */
+struct Device *TimerBase = NULL;
+static struct MsgPort *timerport = NULL;
+static struct timerequest *timerio = NULL;
+static int firstTimeForPaula = 0;
+
+static struct
 {
-  	hook->h_Data = (APTR)(info->ahieci_Offset[0]);
-  	return 0;
-}
+	struct Device	*TimerBase;
+	int		*FirstTime2;
 
-#else
+	/* volatile: the audio interrupt handler (snd_int68k_gas.s's
+	   AudioIntCode) writes *aud_start_time asynchronously, invisible
+	   to the compiler's own data-flow analysis -- see
+	   project_minigl_v3d_aud_start_time_volatile_bug.md. Without
+	   volatile, GCC is free to hoist SNDDMA_Init's busy-wait read out
+	   of the loop entirely, an infinite loop regardless of the
+	   interrupt. Confirmed exactly this happened in glquake under GCC;
+	   applying the fix here from the start rather than re-discovering
+	   it. */
+	volatile double *aud_start_time;
 
-static unsigned short callback[] = {
-	0x48e7, 0x0020, 0x2448, 0x2029, 0x000c, 0x2540, 0x0010, 0x7000, 0x245f, 0x4e75
-};
-
-#endif
-
-#pragma pack(push,2)
-
-struct ChannelInfo
-{
-  	struct AHIEffChannelInfo cinfo;
-  	ULONG x[1];
-};
-
-#pragma pack(pop)
-
-
-struct Library *AHIBase = NULL;
-static struct MsgPort *AHImp = NULL;
-static struct AHIRequest *AHIio = NULL;
-static BYTE AHIDevice = -1;
-static struct AHIAudioCtrl *actrl = NULL;
-static ULONG rc = 1;
-static struct ChannelInfo info;
+} IntData;
 
 cvar_t *sndbits;
 cvar_t *sndspeed;
 cvar_t *sndchannels;
 ULONG samplepos;
 
-static int speed;
-static UBYTE *dmabuf = NULL;
-static int buflen;
+extern void AudioIntCode(void);
 
-#define MINBUFFERSIZE 4*16384
+void (*audintptr)(void) = AudioIntCode;
 
-struct Hook EffHook = 
+
+static double Paula_FloatTime(void)
 {
-	{0, 0},
-	(HOOKFUNC)callback,
-	0, 0,
-};
+	struct timeval tv;
+
+	GetSysTime(&tv);
+
+	return (double)(tv.tv_secs - firstTimeForPaula) + ((double)tv.tv_micro / 1000000.0);
+}
+
+
+void SNDDMA_Shutdown(void)
+{
+	if (OldINTENA)
+	{
+		cia_a->ciapra &= ~CIAF_LED;
+		cia_a->ciapra |= saved_filter;
+		custom->intena = aud_intflag;
+		custom->intena = INTF_SETCLR | OldINTENA;
+	}
+
+	if (OldInt)
+		SetIntVector(7, OldInt);
+
+	if (audio_dev == 0)
+	{
+		if (!CheckIO(&audio1->ioa_Request))
+		{
+			AbortIO(&audio1->ioa_Request);
+			WaitPort(audioport1);
+			while (GetMsg(audioport1));
+		}
+
+		if (!CheckIO(&audio2->ioa_Request))
+		{
+			AbortIO(&audio2->ioa_Request);
+			WaitPort(audioport2);
+			while (GetMsg(audioport2));
+		}
+
+		CloseDevice(&audio1->ioa_Request);
+	}
+
+	if (audio2)
+		FreeVec(audio2);
+
+	if (audio1)
+		DeleteIORequest(&audio1->ioa_Request);
+
+	if (audioport2)
+		DeleteMsgPort(audioport2);
+
+	if (audioport1)
+		DeleteMsgPort(audioport1);
+
+	if (IntData.aud_start_time)
+		FreeVec((void *)(IntData.aud_start_time));
+
+	if (dmabuf)
+		FreeVec(dmabuf);
+
+	if (TimerBase)
+	{
+		if (!CheckIO((struct IORequest *)timerio))
+		{
+			AbortIO((struct IORequest *)timerio);
+			WaitIO((struct IORequest *)timerio);
+		}
+
+		CloseDevice((struct IORequest *)timerio);
+		DeleteIORequest((struct IORequest *)timerio);
+		DeleteMsgPort(timerport);
+		TimerBase = NULL;
+		timerio = NULL;
+		timerport = NULL;
+	}
+
+	dmabuf = NULL;
+	audio_dev = -1;
+	OldInt = NULL;
+	OldINTENA = 0;
+	audioport1 = audioport2 = NULL;
+	audio1 = NULL;
+	audio2 = NULL;
+}
+
 
 qboolean SNDDMA_Init(void)
 {
-	struct AHISampleInfo 	sample;
-	ULONG 			mixfreq, playsamples;
-	UBYTE 			name[256];
-	ULONG 			mode;
-	ULONG 			type;
-	int 			ahichannels;
-	int 			ahibits;
+	struct GfxBase	*GfxBase;
+	static const UBYTE channelalloc[2] = { 1 | 2, 4 | 8 };
+	int		channelnr;
+	int		desired_speed;
+	struct timeval	tv;
 
-	info.cinfo.ahieci_Channels = 1;
-	info.cinfo.ahieci_Func = &EffHook;
-	info.cinfo.ahie_Effect = AHIET_CHANNELINFO;
-	EffHook.h_Data = 0;
-
-	sndbits = Cvar_Get("sndbits", "16", CVAR_ARCHIVE);
-	sndspeed = Cvar_Get("sndspeed", "22050", CVAR_ARCHIVE); // was 44100 - Cowcat
-	sndchannels = Cvar_Get("sndchannels", "2", CVAR_ARCHIVE);
+	sndbits = Cvar_Get("sndbits", "8", CVAR_ARCHIVE | CVAR_ROM);
+	sndspeed = Cvar_Get("sndspeed", "22050", CVAR_ARCHIVE);
+	sndchannels = Cvar_Get("sndchannels", "2", CVAR_ARCHIVE | CVAR_ROM);
 
 	switch ((int)sndspeed->value)
 	{
@@ -126,207 +238,197 @@ qboolean SNDDMA_Init(void)
 		case 44100:
 		case 22050:
 		case 11025:
-			speed = sndspeed->value;
+			desired_speed = (int)sndspeed->value;
 			break;
 
 		default:
-			speed = 11025;
+			desired_speed = 11025;
 			break;
-
 	}
-	
-	if (sndchannels->value == 1) 
-		ahichannels = 1;
 
-	else 
-		ahichannels = 2;
+	Com_Printf("Paula sound initialisation\n");
+	Com_Printf("...Frequency: %d Hz\n", desired_speed);
+	Com_Printf("...Channels: 2 (fixed, Paula hardware)\n");
+	Com_Printf("...Bits: 8 (fixed, Paula hardware)\n");
 
-	if (sndbits->value == 8) 
-		ahibits = 8;
-
-	else 
-		ahibits = 16;
-
-	Com_Printf("AHI sound initialisation\n");
-	Com_Printf("...Frequency: %d Hz\n", speed);
-	Com_Printf("...Channels: %d\n", ahichannels);
-	Com_Printf("...Bits: %d\n", ahibits);
-
-	if (ahichannels == 1) 
+	if ( (GfxBase = (struct GfxBase *)OpenLibrary("graphics.library", 0L)) )
 	{
-		if (ahibits == 16) 
-			type = AHIST_M16S;
-
+		if (GfxBase->DisplayFlags & REALLY_PAL)
+			sysclock = CLOCK_PAL;
 		else
-			type = AHIST_M8S;
-	} 
-
-	else 
-	{
-		if (ahibits == 16) 
-			type = AHIST_S16S;
-
-		else
-			type = AHIST_S8S;
+			sysclock = CLOCK_NTSC;
 	}
 
-	if ((AHImp = CreateMsgPort()) == NULL) 
+	else
 	{
-		Com_Printf("ERROR: Can't create AHI message port\n");
+		Com_Printf("ERROR: Failed to open graphics.library\n");
 		return qfalse;
 	}
 
-	if ((AHIio = (struct AHIRequest *)CreateIORequest(AHImp, sizeof(struct AHIRequest))) == NULL) 
+	period = (UWORD)(sysclock / desired_speed);
+
+	if ( !(dmabuf = AllocVec(NSAMPLES, MEMF_CHIP | MEMF_PUBLIC | MEMF_CLEAR)) )
 	{
-		Com_Printf("ERROR:Can't create AHI io request\n");
+		Com_Printf("ERROR: Can't allocate Paula DMA buffer\n");
 		return qfalse;
 	}
 
-	AHIio->ahir_Version = 4;
-
-	if ((AHIDevice = OpenDevice("ahi.device", AHI_NO_UNIT, (struct IORequest *)AHIio, 0)) != 0) 
+	if ( !(IntData.aud_start_time = (double *)AllocVec(sizeof(double), MEMF_CHIP | MEMF_CLEAR)) )
 	{
-		Com_Printf("ERROR: Can't open ahi.device version 4\n");
-		return qfalse;
-	}
-
-	AHIBase = (struct Library *)AHIio->ahir_Std.io_Device;
-
-	if ((actrl = AHI_AllocAudio(AHIA_AudioID, AHI_DEFAULT_ID,
-					AHIA_MixFreq, 	speed,
-					AHIA_Channels, 	1,
-					AHIA_Sounds, 	1,
-					TAG_END)) == NULL) 
-	{
-		Com_Printf("ERROR: Can't allocate audio\n");
-		return qfalse;
-	}
-
-	AHI_GetAudioAttrs(AHI_INVALID_ID, actrl, 
-				AHIDB_MaxPlaySamples, 	(ULONG)&playsamples,
-				AHIDB_BufferLen, 	256, 
-				AHIDB_Name, 		(ULONG)&name,
-				AHIDB_AudioID,		(ULONG)&mode, 
-				TAG_END);
-			
-	AHI_ControlAudio(actrl, AHIC_MixFreq_Query, (ULONG)&mixfreq, TAG_END);
-			
-	buflen = playsamples * speed / mixfreq;
-
-	if (buflen < MINBUFFERSIZE) 
-		buflen = MINBUFFERSIZE;
-
-	#ifdef __PPC__
-	if ((dmabuf = AllocVecPPC(buflen, MEMF_ANY|MEMF_PUBLIC|MEMF_CLEAR, 0)) == NULL)
-	#else
-	if ((dmabuf = AllocVec(buflen, MEMF_ANY|MEMF_PUBLIC|MEMF_CLEAR)) == NULL) 
-	#endif
-	{
-		Com_Printf("ERROR: Can't allocate AHI dma buffer\n");
+		Com_Printf("ERROR: Failed to allocate 8 bytes of CHIP-RAM buffer\n");
 		return qfalse;
 	}
 
 	dma.buffer = (unsigned char *)dmabuf;
-	dma.channels = ahichannels;
-	dma.speed = speed;
-	dma.samplebits = ahibits;
-	dma.samples = buflen / (dma.samplebits / 8);
+	dma.channels = 2;
+	dma.speed = sysclock / (long)period;
+	dma.samplebits = 8;
+	dma.samples = NSAMPLES;
 	dma.submission_chunk = 1;
 	samplepos = 0;
+	speed = (float)(dma.speed * dma.channels);
 
-	sample.ahisi_Type = type;
-	sample.ahisi_Address = (APTR)dmabuf;
-	sample.ahisi_Length = buflen / AHI_SampleFrameSize(type);
-
-	if ((rc = AHI_LoadSound(0, AHIST_DYNAMICSAMPLE, &sample, actrl)) != 0) 
+	/* open audio.device */
+	if ( (audioport1 = CreateMsgPort()) )
 	{
-		Com_Printf("ERROR: Can't load sound\n");
+		if ( (audioport2 = CreateMsgPort()) )
+		{
+			if ( (audio1 = (struct IOAudio *)CreateIORequest(audioport1, sizeof(struct IOAudio))) )
+			{
+				if ( (audio2 = (struct IOAudio *)AllocVec(sizeof(struct IOAudio), MEMF_PUBLIC)) )
+				{
+					audio1->ioa_Request.io_Message.mn_Node.ln_Pri = ADALLOC_MAXPREC;
+					audio1->ioa_Request.io_Command = ADCMD_ALLOCATE;
+					audio1->ioa_Request.io_Flags = ADIOF_NOWAIT;
+					audio1->ioa_AllocKey = 0;
+					audio1->ioa_Data = (UBYTE *)channelalloc;
+					audio1->ioa_Length = sizeof(channelalloc);
+					audio_dev = OpenDevice(AUDIONAME, 0, &audio1->ioa_Request, 0);
+				}
+			}
+		}
+	}
+
+	if (audio_dev != 0)
+	{
+		Com_Printf("ERROR: Couldn't open audio.device\n");
 		return qfalse;
 	}
- 
-	if (AHI_ControlAudio(actrl, AHIC_Play, TRUE, TAG_END) != 0) 
+
+	/* set up audio io blocks */
+	audio1->ioa_Request.io_Command = CMD_WRITE;
+	audio1->ioa_Request.io_Flags = ADIOF_PERVOL;
+	audio1->ioa_Data = dmabuf + (NSAMPLES >> 1);
+	audio1->ioa_Length = NSAMPLES >> 1;
+	audio1->ioa_Period = period;
+	audio1->ioa_Volume = 64;
+	audio1->ioa_Cycles = 0;  /* loop forever */
+	*audio2 = *audio1;
+	audio2->ioa_Request.io_Message.mn_ReplyPort = audioport2;
+	audio1->ioa_Request.io_Unit = (struct Unit *) ((ULONG)audio1->ioa_Request.io_Unit & 9);
+	audio2->ioa_Request.io_Unit = (struct Unit *) ((ULONG)audio2->ioa_Request.io_Unit & 6);
+	audio2->ioa_Data = dmabuf;
+
+	/* open timer.device (real open, not a FindName lookup -- see the
+	   TimerBase comment above) */
+	if (!TimerBase)
 	{
-		Com_Printf("ERROR: Can't start playback\n");
-		return qfalse;
+		if ( (timerport = CreateMsgPort()) )
+		{
+			if ( (timerio = (struct timerequest *)CreateIORequest(timerport, sizeof(struct timerequest))) )
+			{
+				if (OpenDevice(TIMERNAME, UNIT_MICROHZ, (struct IORequest *)timerio, 0) == 0)
+				{
+					TimerBase = (struct Device *)timerio->tr_node.io_Device;
+				}
+
+				else
+				{
+					DeleteIORequest((struct IORequest *)timerio);
+					timerio = NULL;
+					DeleteMsgPort(timerport);
+					timerport = NULL;
+				}
+			}
+
+			else
+			{
+				DeleteMsgPort(timerport);
+				timerport = NULL;
+			}
+		}
+
+		if (!TimerBase)
+		{
+			Com_Printf("ERROR: Can't open timer.device\n");
+			return qfalse;
+		}
 	}
 
-	Com_Printf("AHI audio initialized\n");
-	Com_Printf("AHI mode: %s (%08x)\n", name, mode);
-	Com_Printf("Output: %ibit %s\n", ahibits, ahichannels == 2 ? "stereo" : "mono");
-	Com_Printf("AHI snd written by Jarmo Laakkonen and Hans-Joerg Frieden\n");
+	/* set up audio interrupt */
+	IntData.TimerBase = TimerBase;
+	IntData.FirstTime2 = &firstTimeForPaula;
 
-	AHI_Play(actrl,	
-		AHIP_BeginChannel,	0,
-		AHIP_Freq,		speed,
-		AHIP_Vol,		0x10000,
-		AHIP_Pan,		0x8000,
-		AHIP_Sound,		0,
-		AHIP_EndChannel,	NULL,
-		TAG_END);
+	GetSysTime(&tv);
+	firstTimeForPaula = tv.tv_secs;
 
-	AHI_SetEffect(&info, actrl);
+	AudioInt.is_Node.ln_Type = NT_INTERRUPT;
+	AudioInt.is_Node.ln_Pri = 0;
+	AudioInt.is_Data = &IntData;
+	AudioInt.is_Code = (void (*)())audintptr;
+
+	/* start replay of left and right channel */
+	switch ((ULONG)audio1->ioa_Request.io_Unit)
+	{
+		case 1: channelnr = 0; break;
+		case 2: channelnr = 1; break;
+		case 4: channelnr = 2; break;
+		case 8: channelnr = 3; break;
+		default: channelnr = 0; break;
+	}
+
+	BeginIO(&audio1->ioa_Request);
+	BeginIO(&audio2->ioa_Request);
+
+	OldInt = SetIntVector(channelnr + 7, &AudioInt);
+	OldINTENA = custom->intenar;
+	*IntData.aud_start_time = 0;
+	aud_intflag = INTF_AUD0 << channelnr;
+	custom->intena = OldINTENA | INTF_SETCLR | INTF_INTEN | aud_intflag;
+
+	mglv3d_log("SNDDMA_Init (Paula): interrupt armed, waiting for aud_start_time\n");
+
+	while ( !(*IntData.aud_start_time) );
+
+	mglv3d_log("SNDDMA_Init (Paula): aud_start_time set -- init complete\n");
+
+	saved_filter = cia_a->ciapra & CIAF_LED;
+	cia_a->ciapra |= CIAF_LED;
+
+	Com_Printf("Paula audio initialized\n");
+	Com_Printf("Output: 8bit stereo\n");
 
 	return qtrue;
 }
 
+
 int SNDDMA_GetDMAPos(void)
 {
-	return (samplepos = (int)(EffHook.h_Data) * dma.channels);
+	int pos;
+
+	pos = (int)((Paula_FloatTime() - *IntData.aud_start_time) * speed);
+
+	if (pos >= NSAMPLES)
+		pos = 0;
+
+	return (samplepos = pos);
 }
 
-void SNDDMA_Shutdown(void)
-{
-	if (actrl) 
-	{
-		info.cinfo.ahie_Effect = AHIET_CHANNELINFO | AHIET_CANCEL;
-		AHI_SetEffect(&info, actrl);
-		AHI_ControlAudio(actrl, AHIC_Play, FALSE, TAG_END);
-	}
 
-	if (rc == 0 && actrl)
-	{
-		AHI_UnloadSound(0, actrl);
-		rc = 1;
-	}
-
-	if (dmabuf) 
-	{
-		#ifdef __PPC__
-		FreeVecPPC(dmabuf);
-		#else
-		FreeVec(dmabuf);
-		#endif
-		dmabuf = NULL;
-	}
-
-	if (actrl) 
-	{
-		AHI_FreeAudio(actrl);
-		actrl = NULL;
-	}
-
-	if (AHIDevice == 0) 
-	{
-		CloseDevice((struct IORequest *)AHIio);
-		AHIDevice = -1;
-	}
-
-	if (AHIio) 
-	{
-		DeleteIORequest((struct IORequest *)AHIio);
-		AHIio = NULL;
-	}
-
-	if (AHImp) 
-	{
-		DeleteMsgPort(AHImp);
-		AHImp = NULL;
-	}
-}
-
-void SNDDMA_BeginPainting (void)
+void SNDDMA_BeginPainting(void)
 {
 }
+
 
 void SNDDMA_Submit(void)
 {

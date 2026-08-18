@@ -27,6 +27,15 @@ for f in aclip context draw fog glu hclip init matrix others texture \
   $GCC $BASEFLAGS -c "$f.c" -o "$OUT_WIN\\$f.o"
 done
 
+# REVERTED (2026-08-18): draw.c's brief -DDEBUG experiment made the
+# whole machine crawl on real hardware -- D() fires for EVERY primitive
+# draw in the entire game (console every frame, any UI/HUD elements,
+# not just the one FLATFAN trace this was meant to isolate), and
+# kprintf's serial writes are slow and blocking. Back to plain
+# mglv3d_log (disk file) diagnostics -- targeted, bounded, and doesn't
+# tax the running system. Do not re-enable -DDEBUG here without a much
+# narrower plan than "the whole file."
+
 cd "$HWSRC"
 for f in v3d_assembler v3d_clbuf v3d_commands v3d_context v3d_device v3d_frame v3d_hw \
          v3d_mem_allocvec v3d_submit v3d_submit_timeout v3d_texture; do
@@ -37,8 +46,8 @@ echo "=== MiniGLV3D backend/hw (v3d_debug.c, -DDEBUG) ==="
 $GCC $BASEFLAGS -DDEBUG -c v3d_debug.c -o "$OUT_WIN\v3d_debug.o"
 
 cd "$DEMOSRC"
-echo "=== MiniGLV3D demos (mglv3d_log_demo.c) ==="
-$GCC $BASEFLAGS -c mglv3d_log_demo.c -o "$OUT_WIN\mglv3d_log_demo.o"
+echo "=== MiniGLV3D demos (mglv3d_log_ioq3.c) ==="
+$GCC $BASEFLAGS -c mglv3d_log_ioq3.c -o "$OUT_WIN\mglv3d_log_ioq3.o"
 echo "=== MiniGLV3D demos (mglv3d_build_version_noop.c) ==="
 $GCC $BASEFLAGS -c mglv3d_build_version_noop.c -o "$OUT_WIN\mglv3d_build_version_noop.o"
 

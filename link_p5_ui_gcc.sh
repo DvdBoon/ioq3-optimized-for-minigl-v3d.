@@ -10,7 +10,8 @@ export PATH="/d/amiga-gcc/bin:$PATH"
 GCC=/d/amiga-gcc/bin/m68k-amigaos-gcc
 LIBM020='D:\amiga-gcc\m68k-amigaos\clib2\lib\libm020'
 OUT_WIN='D:\v3d_driver\ioq3-master\ioquake3_objs_68k_gcc\q3_ui'
-OUTDIR_WIN='D:\v3d_driver\ioq3-master\ioquake3_objs_68k_gcc\q3_ui'
+OUTDIR_WIN='D:\v3d_driver\ioq3-master\build_output'
+mkdir -p /d/v3d_driver/ioq3-master/build_output
 
 FILES="ui_addbots ui_atoms ui_cdkey ui_cinematics ui_confirm ui_connect \
 ui_controls2 ui_credits ui_demo2 ui_display ui_gameinfo ui_ingame \
