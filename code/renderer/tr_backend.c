@@ -21,8 +21,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "tr_local.h"
 
-extern void mglv3d_log(const char *msg);
-
 #ifdef AMIGAOS
 #include <mgl/mglmacros.h>
 #endif
@@ -929,11 +927,22 @@ void RE_StretchRaw (int x, int y, int w, int h, int cols, int rows, const byte *
 
 	qglColor3f( tr.identityLight, tr.identityLight, tr.identityLight );
 
-	#if defined(AMIGAOS)
-	qglBegin( MGL_FLATFAN );
-	#else
+	/* CHANGED (2026-08-18, cinematic zoom/color investigation): was
+	 * MGL_FLATFAN on AMIGAOS -- switched to GL_QUADS unconditionally, per
+	 * direct user request. MGL_FLATFAN is a documented recurring
+	 * fragility in this project (see
+	 * feedback_mgl_flatfan_recurring_fragility) with THREE caller-side
+	 * invariants (transform-bypass awareness, perspective-mapping
+	 * disabled, LIVE not frozen viewport) -- the first two were already
+	 * confirmed satisfied here, but the third (live-vs-frozen viewport,
+	 * draw.c's own 2026-08-05/08-08 revert history) was never
+	 * specifically checked for this exact call sequence. GL_QUADS
+	 * sidesteps all three invariants entirely -- it's already
+	 * hardware-confirmed correct in THIS exact investigation (the
+	 * earlier green/cyan GL_QUADS test quads both rendered correctly),
+	 * going through the normal transform pipeline instead of FLATFAN's
+	 * special-cased shortcut. */
 	qglBegin (GL_QUADS);
-	#endif
 
 	qglTexCoord2f ( 0.5f / cols,  0.5f / rows );
 	qglVertex2f (x, y);
@@ -1297,22 +1306,7 @@ static const void *RB_SwapBuffers( const void *data )
 
 	//GLimp_LogComment( "***************** RB_SwapBuffers *****************\n\n\n" ); // Cowcat
 
-	{
-		static int logCount = 0;
-
-		if (logCount < 8)
-		{
-			mglv3d_log("RB_SwapBuffers: before GLimp_EndFrame\n");
-		}
-
-		GLimp_EndFrame();
-
-		if (logCount < 8)
-		{
-			mglv3d_log("RB_SwapBuffers: GLimp_EndFrame returned\n");
-			logCount++;
-		}
-	}
+	GLimp_EndFrame();
 
 	backEnd.projection2D = qfalse;
 

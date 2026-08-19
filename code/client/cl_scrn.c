@@ -23,8 +23,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "client.h"
 
-extern void mglv3d_log(const char *msg);
-
 qboolean	scr_initialized;	// ready to draw
 
 cvar_t		*cl_timegraph;
@@ -489,8 +487,6 @@ SCR_Init
 */
 void SCR_Init( void )
 {
-	mglv3d_log("SCR_Init: enter\n");
-
 	cl_timegraph = Cvar_Get ("timegraph", "0", CVAR_CHEAT);
 	cl_debuggraph = Cvar_Get ("debuggraph", "0", CVAR_CHEAT);
 	cl_graphheight = Cvar_Get ("graphheight", "32", CVAR_CHEAT);
@@ -498,8 +494,6 @@ void SCR_Init( void )
 	cl_graphshift = Cvar_Get ("graphshift", "0", CVAR_CHEAT);
 
 	scr_initialized = qtrue;
-
-	mglv3d_log("SCR_Init: scr_initialized set qtrue -- SCR_Init complete\n");
 }
 
 
@@ -611,23 +605,9 @@ text to the screen.
 void SCR_UpdateScreen( void )
 {
 	static int	recursive;
-	static int	logCount;
-
-	if (logCount < 8)
-	{
-		char vmdbg[128];
-		Com_sprintf(vmdbg, sizeof(vmdbg), "SCR_UpdateScreen: call #%d, scr_initialized=%d, uivm=%p, com_dedicated=%d\n", logCount, (int)scr_initialized, (void*)uivm, com_dedicated->integer);
-		mglv3d_log(vmdbg);
-	}
 
 	if ( !scr_initialized )
 	{
-		if (logCount < 8)
-		{
-			mglv3d_log("SCR_UpdateScreen: scr_initialized is FALSE -- returning without drawing\n");
-			logCount++;
-		}
-
 		return;		// not initialized yet
 	}
 
@@ -656,11 +636,6 @@ void SCR_UpdateScreen( void )
 			SCR_DrawScreenField( STEREO_CENTER );
 		}
 
-		if (logCount < 8)
-		{
-			mglv3d_log("SCR_UpdateScreen: SCR_DrawScreenField returned, before re.EndFrame\n");
-		}
-
 		if ( com_speeds->integer )
 		{
 			re.EndFrame( &time_frontend, &time_backend );
@@ -670,18 +645,6 @@ void SCR_UpdateScreen( void )
 		{
 			re.EndFrame( NULL, NULL );
 		}
-
-		if (logCount < 8)
-		{
-			mglv3d_log("SCR_UpdateScreen: re.EndFrame returned\n");
-			logCount++;
-		}
-	}
-
-	else if (logCount < 8)
-	{
-		mglv3d_log("SCR_UpdateScreen: neither uivm nor com_dedicated set -- no draw, no EndFrame\n");
-		logCount++;
 	}
 
 	recursive = 0;

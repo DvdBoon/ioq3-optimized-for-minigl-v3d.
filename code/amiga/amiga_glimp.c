@@ -79,18 +79,12 @@ extern qboolean mouse_avail;
 extern qboolean mhandler;
 qboolean windowmode; // IN_Frame check
 
-// Startup-hang diagnostic (2026-08-18): disk log, since the reported
-// hang leaves the screen locked with no way to switch away and see any
-// other output. Remove once the hang is confirmed fixed on hardware --
-// see project_minigl_v3d_ioq3_quake3_startup_hang.md.
 extern void mglv3d_log(const char *msg);
 
 static qboolean GLW_StartDriverAndSetMode( int mode, int colorbits, qboolean fullscreen )
 {
 	//BOOL useStencil = /*TRUE*/ FALSE;
 	int depth;
-
-	mglv3d_log("GLW_StartDriverAndSetMode: enter\n");
 
 	ri.Printf(PRINT_ALL, "...setting mode %d:", mode);
 
@@ -115,7 +109,6 @@ static qboolean GLW_StartDriverAndSetMode( int mode, int colorbits, qboolean ful
 	r_mintriarea = Cvar_Get("r_mintriarea", "0", CVAR_ARCHIVE | CVAR_LATCH);
 
 	mglChoosePixelDepth(depth); // default 16
-	mglv3d_log("after mglChoosePixelDepth\n");
 
 	if(!fullscreen)
 	{
@@ -131,10 +124,8 @@ static qboolean GLW_StartDriverAndSetMode( int mode, int colorbits, qboolean ful
 		if (r_closeworkbench->value)
 			mglProposeCloseDesktop(GL_TRUE);
 	}
-	mglv3d_log("after mglChooseWindowMode\n");
 
 	mglChooseNumberOfBuffers( (int)r_glbuffers->value );
-	mglv3d_log("after mglChooseNumberOfBuffers\n");
 
 	if(r_guardband->value)
 	{
@@ -147,7 +138,6 @@ static qboolean GLW_StartDriverAndSetMode( int mode, int colorbits, qboolean ful
 		mglChooseGuardBand(GL_FALSE);
 		ri.Printf(PRINT_ALL, "guardband off\n");
 	}
-	mglv3d_log("after mglChooseGuardBand\n");
 
 	/*
 	** surgeon: The highest number of verts is 4096
@@ -172,17 +162,13 @@ static qboolean GLW_StartDriverAndSetMode( int mode, int colorbits, qboolean ful
 	*/
 
 	mglChooseVertexBufferSize( (int)r_vertexbuffersize->value ); // 2048 - 4096 - 16384 //
-	mglv3d_log("after mglChooseVertexBufferSize\n");
 
 	ri.Printf(PRINT_ALL, "vertexbuffersize %d\n", (int)r_vertexbuffersize->value );
 
-	mglv3d_log("before mglCreateContext\n");
 	if(!mglCreateContext(0, 0, glConfig.vidWidth, glConfig.vidHeight))
 	{
-		mglv3d_log("mglCreateContext FAILED\n");
 		return qfalse;
 	}
-	mglv3d_log("after mglCreateContext (succeeded)\n");
 
 	if (fullscreen) // && r_glbuffers->value == 3)
 	{
@@ -197,10 +183,8 @@ static qboolean GLW_StartDriverAndSetMode( int mode, int colorbits, qboolean ful
 		mglEnableSync(GL_TRUE);
 		windowmode = qtrue;
 	}
-	mglv3d_log("after mglEnableSync\n");
 
 	mglLockMode(MGL_LOCK_SMART);
-	mglv3d_log("after mglLockMode\n");
 
 	/*
 	if (r_finish)
@@ -244,14 +228,11 @@ static qboolean GLW_StartDriverAndSetMode( int mode, int colorbits, qboolean ful
 	}
 	//
 
-	// clear moved out of here (diagnostic, 2026-08-18) -- see
-	// project_minigl_v3d_ioq3_quake3_startup_hang.md. Was previously
-	// right here, meaning Q3 did real GPU clear/submit work before
-	// window/IDCMP setup was finished, unlike glquake's proven-safe
-	// ordering (only a trivial glEnable(GL_DITHER) in the equivalent
-	// spot). Now issued in GLimp_Init, after ModifyIDCMP.
+	// The GL clear is issued in GLimp_Init, after ModifyIDCMP -- doing it
+	// here would mean real GPU clear/submit work before window/IDCMP
+	// setup is finished, unlike glquake's proven-safe ordering (only a
+	// trivial glEnable(GL_DITHER) in the equivalent spot).
 
-	mglv3d_log("GLW_StartDriverAndSetMode: return qtrue\n");
 	return qtrue;
 }
 	
@@ -464,7 +445,7 @@ static void GLW_InitExtensions( void )
  * against the exact source state that produced it. Must NOT be gated by
  * any logging-disable flag. Also baked into the output binary's own
  * filename (link_p5_main_gcc.sh) so the two always agree. */
-#define QUAKE3_BUILD_VERSION 8
+#define QUAKE3_BUILD_VERSION 22
 
 void GLimp_Init(void)
 {
@@ -476,10 +457,8 @@ void GLimp_Init(void)
 	ri.Printf(PRINT_ALL, "%s", buildbuf);
 
 	ri.Printf(PRINT_ALL, "Initializing OpenGL subsystem\n");
-	mglv3d_log("GLimp_Init: enter\n");
 
 	GLW_StartOpenGL();
-	mglv3d_log("GLimp_Init: GLW_StartOpenGL returned\n");
 
 	// get our config strings
 	Q_strncpyz( glConfig.vendor_string, (char *)qglGetString (GL_VENDOR), sizeof( glConfig.vendor_string ) );
@@ -508,36 +487,27 @@ void GLimp_Init(void)
 	}
 	
 	GLW_InitExtensions();
-	mglv3d_log("GLimp_Init: after GLW_InitExtensions\n");
 	GLW_InitGamma();
 
 	// mglGetWindowHandle() returns NULL in fullscreen mode (confirmed
 	// twice already in this project: Quake2's MGLMainLoop crash, glquake's
 	// keyboard-not-working bug) -- this call site dereferenced it
-	// unchecked (win->Flags below), which on real hardware manifests as
-	// exactly this kind of screen-locked hang rather than a clean crash.
-	// mglGetInputWindowHandle() is the already-existing fix for this.
+	// unchecked (win->Flags below). mglGetInputWindowHandle() is the
+	// already-existing fix for this.
 	win = mglGetInputWindowHandle();
-	mglv3d_log(win ? "GLimp_Init: mglGetInputWindowHandle non-NULL\n" : "GLimp_Init: mglGetInputWindowHandle is NULL!\n");
 
 	ModifyIDCMP(win, IDCMP_RAWKEY|IDCMP_MOUSEBUTTONS|IDCMP_MOUSEMOVE|IDCMP_DELTAMOVE);
-	mglv3d_log("GLimp_Init: after ModifyIDCMP\n");
 	win->Flags |= WFLG_REPORTMOUSE;
 
 	Sys_EventPort = win->UserPort;
 
-	// clear moved here (diagnostic, 2026-08-18) from the end of
-	// GLW_StartDriverAndSetMode -- now issued only after window/IDCMP
-	// setup is fully done, matching glquake's own proven-safe ordering
-	// (see project_minigl_v3d_ioq3_quake3_startup_hang.md).
-	mglv3d_log("GLimp_Init: before qglClearColor/qglClear\n");
+	// Clear issued here, after window/IDCMP setup is fully done, matching
+	// glquake's own proven-safe ordering (not at the end of
+	// GLW_StartDriverAndSetMode, before the window/IDCMP exists).
 	qglClearColor(0,0,0,1);
 	qglClear(GL_COLOR_BUFFER_BIT);
-	mglv3d_log("GLimp_Init: qglClearColor/qglClear returned\n");
 
-	mglv3d_log("GLimp_Init: before IN_Init\n");
 	IN_Init(); // was in amiga_main/sys_init ---
-	mglv3d_log("GLimp_Init: IN_Init returned -- init complete\n");
 
 	ri.Printf(PRINT_ALL, "... Sys_EventPort at %p\n", Sys_EventPort);
 }
@@ -564,7 +534,6 @@ void GLimp_LogComment( char *comment )
 
 void GLimp_EndFrame(void)
 {
-	static int logCount = 0;
 	extern int g_mglv3d_last_render_wait_result;
 
 	if (r_finish->modified)
@@ -573,19 +542,8 @@ void GLimp_EndFrame(void)
 		r_finish->modified = qfalse;
 	}
 
-	if (logCount < 8)
-	{
-		mglv3d_log("GLimp_EndFrame: before mglSwitchDisplay\n");
-	}
-
 	//mglUnlockDisplay(); // why if we are using SMART lock ? - Cowcat
 	mglSwitchDisplay();
-
-	if (logCount < 8)
-	{
-		mglv3d_log("GLimp_EndFrame: mglSwitchDisplay returned\n");
-		logCount++;
-	}
 
 	/* A real V3D render-pipeline stall (control thread genuinely wedged)
 	 * never recovers on its own -- every subsequent frame's deferred wait

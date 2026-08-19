@@ -65,8 +65,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #pragma pack(pop)
 
-extern void mglv3d_log(const char *msg);
-
 #define NSAMPLES 0x8000
 
 #define CLOCK_PAL	3546895
@@ -396,11 +394,7 @@ qboolean SNDDMA_Init(void)
 	aud_intflag = INTF_AUD0 << channelnr;
 	custom->intena = OldINTENA | INTF_SETCLR | INTF_INTEN | aud_intflag;
 
-	mglv3d_log("SNDDMA_Init (Paula): interrupt armed, waiting for aud_start_time\n");
-
 	while ( !(*IntData.aud_start_time) );
-
-	mglv3d_log("SNDDMA_Init (Paula): aud_start_time set -- init complete\n");
 
 	saved_filter = cia_a->ciapra & CIAF_LED;
 	cia_a->ciapra |= CIAF_LED;

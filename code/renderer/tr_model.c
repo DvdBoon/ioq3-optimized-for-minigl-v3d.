@@ -898,24 +898,15 @@ static qboolean R_LoadMDR( model_t *mod, void *buffer, int filesize, const char 
 */
 void RE_BeginRegistration( glconfig_t *glconfigOut )
 {
-	// Startup-hang diagnostic (2026-08-18), continuing past R_Init, which
-	// is now confirmed complete on real hardware -- see
-	// project_minigl_v3d_ioq3_quake3_startup_hang.md.
-	extern void mglv3d_log(const char *msg);
-
 	R_Init();
-	mglv3d_log("RE_BeginRegistration: R_Init returned\n");
 
 	*glconfigOut = glConfig;
 
 	R_IssuePendingRenderCommands();
-	mglv3d_log("RE_BeginRegistration: R_IssuePendingRenderCommands returned\n");
 
 	tr.viewCluster = -1;		// force markleafs to regenerate
 	R_ClearFlares();
-	mglv3d_log("RE_BeginRegistration: R_ClearFlares returned\n");
 	RE_ClearScene();
-	mglv3d_log("RE_BeginRegistration: RE_ClearScene returned\n");
 
 	tr.registered = qtrue;
 

@@ -647,8 +647,6 @@ it will attempt to load as a system dll
 ================
 */
 
-extern void mglv3d_log(const char *msg);
-
 vm_t *VM_Create( const char *module, intptr_t (*systemCalls)(intptr_t *), vmInterpret_t interpret )
 {
 	vm_t		*vm;
@@ -696,12 +694,6 @@ vm_t *VM_Create( const char *module, intptr_t (*systemCalls)(intptr_t *), vmInte
 	{
 		retval = FS_FindVM(&startSearch, filename, sizeof(filename), module, (interpret == VMI_NATIVE));
 
-		{
-			char vmdbg[192];
-			Com_sprintf(vmdbg, sizeof(vmdbg), "VM_Create(%s): requested interpret=%d, FS_FindVM retval=%d, filename=%s\n", module, (int)interpret, retval, filename);
-			mglv3d_log(vmdbg);
-		}
-
 		if(retval == VMI_NATIVE)
 		{
 			Com_Printf("Try loading dll file %s\n", filename);
@@ -710,29 +702,15 @@ vm_t *VM_Create( const char *module, intptr_t (*systemCalls)(intptr_t *), vmInte
 
 			if(vm->dllHandle)
 			{
-				char vmdbg[192];
-				Com_sprintf(vmdbg, sizeof(vmdbg), "VM_Create(%s): NATIVE dll loaded successfully -- %s\n", module, filename);
-				mglv3d_log(vmdbg);
-
 				vm->systemCall = systemCalls;
 				return vm;
 			}
 
 			Com_Printf("Failed loading dll, trying next\n");
-
-			{
-				char vmdbg[192];
-				Com_sprintf(vmdbg, sizeof(vmdbg), "VM_Create(%s): Sys_LoadDll FAILED on %s, falling back to search for .qvm\n", module, filename);
-				mglv3d_log(vmdbg);
-			}
 		}
 
 		else if(retval == VMI_COMPILED)
 		{
-			char vmdbg[192];
-			Com_sprintf(vmdbg, sizeof(vmdbg), "VM_Create(%s): loading QVM BYTECODE instead of native (retval was VMI_COMPILED, not VMI_NATIVE)\n", module);
-			mglv3d_log(vmdbg);
-
 			vm->searchPath = startSearch;
 
 			if((header = VM_LoadQVM(vm, qtrue, qfalse)))

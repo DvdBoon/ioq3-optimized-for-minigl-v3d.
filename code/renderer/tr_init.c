@@ -1143,7 +1143,6 @@ void R_Register( void )
 R_Init
 ===============
 */
-extern void mglv3d_log(const char *msg); // startup-hang diagnostic, see project_minigl_v3d_ioq3_quake3_startup_hang.md
 void R_Init( void )
 {
 	int	err;
@@ -1224,38 +1223,25 @@ void R_Init( void )
 
 	R_InitNextFrame();
 
-	// Startup-hang diagnostic (2026-08-18), continuing past
-	// GLimp_Init/InitOpenGL, which is now confirmed complete on real
-	// hardware -- see project_minigl_v3d_ioq3_quake3_startup_hang.md.
-	mglv3d_log("R_Init: about to call InitOpenGL\n");
-
 	InitOpenGL();
-	mglv3d_log("R_Init: InitOpenGL returned\n");
 
 	R_InitImages();
-	mglv3d_log("R_Init: R_InitImages returned\n");
 
 	R_InitShaders();
-	mglv3d_log("R_Init: R_InitShaders returned\n");
 
 	R_InitSkins();
-	mglv3d_log("R_Init: R_InitSkins returned\n");
 
 	R_ModelInit();
-	mglv3d_log("R_Init: R_ModelInit returned\n");
 
 	R_InitFreeType();
-	mglv3d_log("R_Init: R_InitFreeType returned\n");
 
 	err = qglGetError();
 
 	if ( err != GL_NO_ERROR )
 		ri.Printf (PRINT_ALL, "glGetError() = 0x%x\n", err);
 
-	mglv3d_log("R_Init: before GfxInfo_f\n");
 	//print info
 	GfxInfo_f();
-	mglv3d_log("R_Init: GfxInfo_f returned -- R_Init complete\n");
 	ri.Printf( PRINT_ALL, "----- finished R_Init -----\n" );
 }
 

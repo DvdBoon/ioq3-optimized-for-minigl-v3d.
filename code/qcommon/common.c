@@ -31,8 +31,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <winsock.h>
 #endif
 
-extern void mglv3d_log(const char *msg);
-
 int demo_protocols[] = { 67, 66, 0 };
 
 #define MAX_NUM_ARGVS			50
@@ -3181,15 +3179,12 @@ void Com_Init( char *commandLine )
 	// start in full screen ui mode
 	Cvar_Set("r_uiFullScreen", "1");
 
-	mglv3d_log("Com_Init: before CL_StartHunkUsers (2nd/final call)\n");
 	CL_StartHunkUsers( qfalse );
-	mglv3d_log("Com_Init: CL_StartHunkUsers returned\n");
 
 	// make sure single player is off by default
 	Cvar_Set("ui_singlePlayerActive", "0");
 
 	com_fullyInitialized = qtrue;
-	mglv3d_log("Com_Init: com_fullyInitialized set -- about to return to amiga_main's while(1) loop\n");
 
 	// always set the cvar, but only print the info if it makes sense.
 	Com_DetectAltivec();
@@ -3402,20 +3397,7 @@ void Com_Frame( void )
 
 	if ( setjmp (abortframe) )
 	{
-		mglv3d_log("Com_Frame: setjmp(abortframe) fired -- an ERR_DROP was thrown and caught here, returning early\n");
 		return;		// an ERR_DROP was thrown
-	}
-
-	{
-		static int frameLogCount = 0;
-
-		if (frameLogCount < 8)
-		{
-			char vmdbg[64];
-			Com_sprintf(vmdbg, sizeof(vmdbg), "Com_Frame: entering frame #%d\n", frameLogCount);
-			mglv3d_log(vmdbg);
-			frameLogCount++;
-		}
 	}
 
 	timeBeforeFirstEvents =0;
