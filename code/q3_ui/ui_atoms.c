@@ -1208,6 +1208,19 @@ void UI_Refresh( int realtime )
 	{
 		if (uis.activemenu->fullscreen)
 		{
+			/* DIAGNOSTIC (2026-08-19, render-stall/invisible-banner
+			 * investigation, task #98): this background quad draws BEFORE
+			 * the 3D banner scene (Main_MenuDraw runs right below, via
+			 * uis.activemenu->draw()) -- so it can't be overwriting the
+			 * banner by simple z-order, and RB_SetGL2D sets
+			 * GLS_DEPTHTEST_DISABLE for all 2D drawing, so it shouldn't be
+			 * occluding it via depth test either. Both already checked by
+			 * reading the source. Skipping it here anyway as a direct
+			 * empirical test, in case something else about it (texture/
+			 * blend state left active into the 3D scene render, etc.) is
+			 * interfering in a way source-reading didn't catch. TEMPORARY,
+			 * revert once resolved. */
+#ifndef MGLV3D_TEST_NO_MENU_BACKGROUND
 			// draw the background
 			if( uis.activemenu->showlogo ) {
 				UI_DrawHandlePic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, uis.menuBackShader );
@@ -1215,6 +1228,7 @@ void UI_Refresh( int realtime )
 			else {
 				UI_DrawHandlePic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, uis.menuBackNoLogoShader );
 			}
+#endif
 		}
 
 		if (uis.activemenu->draw)

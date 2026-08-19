@@ -207,10 +207,21 @@ static void Main_MenuDraw( void ) {
 	ent.renderfx = RF_LIGHTING_ORIGIN | RF_NOSHADOW;
 	VectorCopy( ent.origin, ent.oldorigin );
 
+	/* DIAGNOSTIC (2026-08-19, render-stall investigation, task #98):
+	 * MGLV3D_FORCE_NOBLEND (MiniGLV3D-wide, forces GL_BLEND off for
+	 * every draw) hw-confirmed fixes the stall -- narrowing down to
+	 * whether THIS specific draw (the floating banner model, the only
+	 * 3D scene render this project's UI module has ever done) is the
+	 * trigger. Scene still clears and renders exactly as before
+	 * (trap_R_RenderScene below unchanged) -- only the model itself is
+	 * withheld, isolating it from "does RenderScene-from-UI at all
+	 * matter" as a separate question. TEMPORARY, revert once resolved. */
+#ifndef MGLV3D_TEST_NO_MENU_LOGO
 	trap_R_AddRefEntityToScene( &ent );
+#endif
 
 	trap_R_RenderScene( &refdef );
-	
+
 	if (strlen(s_errorMessage.errorMessage))
 	{
 		UI_DrawProportionalString_AutoWrapped( 320, 192, 600, 20, s_errorMessage.errorMessage, UI_CENTER|UI_SMALLFONT|UI_DROPSHADOW, menu_text_color );

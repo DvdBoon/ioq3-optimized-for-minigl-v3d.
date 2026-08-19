@@ -308,6 +308,8 @@ int R_ComputeFogNum( md3Header_t *header, trRefEntity_t *ent )
 	return 0;
 }
 
+static qboolean s_mgl_diag_md3_shader_logged = qfalse;
+
 /*
 =================
 R_AddMD3Surfaces
@@ -439,6 +441,31 @@ void R_AddMD3Surfaces( trRefEntity_t *ent )
 			shader = tr.shaders[ md3Shader->shaderIndex ];
 		}
 
+		/* DIAGNOSTIC (2026-08-19, ioq3 render-stall investigation, task
+		 * #98): the shader resolved HERE, synchronously, is the real
+		 * source of truth for whether this surface blends -- GL_State()
+		 * (tr_backend.c) enables real GL_BLEND iff stateBits has
+		 * GLS_SRCBLEND_BITS|GLS_DSTBLEND_BITS set, and MiniGLV3D only
+		 * ever obeys whatever qglEnable/qglBlendFunc this drives, it
+		 * doesn't decide blend itself. Logged once (model/shaders are
+		 * static for the session, no need to repeat every frame). */
+		if ( !s_mgl_diag_md3_shader_logged )
+		{
+			extern void mglv3d_log(const char *msg);
+			char lbuf[256];
+			int si;
+			sprintf(lbuf, "DIAG MD3 shader: model=%s surface=%s shader=%s passes=%d\n",
+				tr.currentModel->name, surface->name, shader->name, shader->numUnfoggedPasses);
+			mglv3d_log(lbuf);
+			for ( si = 0; si < shader->numUnfoggedPasses; si++ )
+			{
+				unsigned long sb = shader->stages[si]->stateBits;
+				sprintf(lbuf, "  DIAG MD3 shader stage[%d]: stateBits=0x%08lx blends=%d srcbits=0x%lx dstbits=0x%lx\n",
+					si, sb, (sb & (GLS_SRCBLEND_BITS|GLS_DSTBLEND_BITS)) ? 1 : 0,
+					(unsigned long)(sb & GLS_SRCBLEND_BITS), (unsigned long)(sb & GLS_DSTBLEND_BITS));
+				mglv3d_log(lbuf);
+			}
+		}
 
 		// we will add shadows even if the main object isn't visible in the view
 
@@ -470,5 +497,6 @@ void R_AddMD3Surfaces( trRefEntity_t *ent )
 		surface = (md3Surface_t *)( (byte *)surface + surface->ofsEnd );
 	}
 
+	s_mgl_diag_md3_shader_logged = qtrue;
 }
 

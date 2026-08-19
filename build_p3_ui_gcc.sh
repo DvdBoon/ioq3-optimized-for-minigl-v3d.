@@ -17,7 +17,8 @@ mkdir -p "$OUT"
 
 CFLAGS="-std=c99 -O2 -mcpu=68020 -m68881 -mcrt=clib2 \
 -fno-strict-aliasing -fno-builtin-cos -fno-builtin-sin \
--DAMIGAOS -DNDEBUG -DBOTLIB -DUSE_LOCAL_HEADERS -DDLL -DNO_VM_COMPILED"
+-DAMIGAOS -DNDEBUG -DBOTLIB -DUSE_LOCAL_HEADERS -DDLL -DNO_VM_COMPILED \
+-DMGLV3D_TEST_NO_MENU_BACKGROUND"
 
 cd "$ROOT/code/q3_ui"
 for f in ui_addbots ui_atoms ui_cdkey ui_cinematics ui_confirm ui_connect \

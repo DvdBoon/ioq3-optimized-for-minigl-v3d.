@@ -24,5 +24,12 @@ ui_rankings ui_spreset ui_rankstatus ui_signup ui_syscalls q_math \
 q_shared bg_misc amiga_ui dll dllimport dllstartup"
 OBJS=""; for f in $FILES; do OBJS="$OBJS $OUT_WIN\\$f.o"; done
 
-$GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$OUTDIR_WIN\ui68k.dll" $OBJS -L"$LIBM020" -lm881 -lm -lamiga
-echo "LINK exit=$? -- output: $OUTDIR_WIN\ui68k.dll"
+# Build number -- bump alongside QUAKE3_BUILD_VERSION (amiga_glimp.c /
+# link_p5_main_gcc.sh) on every rebuild, same convention. Output is
+# named ui68k-vNN.dll; rename to ui68k.dll (the fixed name Sys_LoadDll
+# actually loads, via FS_FindVM's own module-name convention) same as
+# always done with the main executable.
+UI_BUILD_VERSION=44
+
+$GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$OUTDIR_WIN\ui68k-v${UI_BUILD_VERSION}.dll" $OBJS -L"$LIBM020" -lm881 -lm -lamiga
+echo "LINK exit=$? -- output: $OUTDIR_WIN\ui68k-v${UI_BUILD_VERSION}.dll"
