@@ -38,4 +38,17 @@ done
 echo "=== amiga asm (GAS): snd_int68k_gas.s ==="
 $AS -m68020 -m68881 "$SRC_WIN\snd_int68k_gas.s" -o "$OUT_WIN\snd_int68k.o"
 
+# amiga_main.c's Sys_LoadDll/Sys_UnloadDll (dllLoadLibrary/dllGetProcAddress/
+# dllFreeLibrary) need dll.c's loader-side implementation -- this was
+# apparently always compiled by hand rather than by any script (confirmed:
+# not in this file's git history at all, ever), so every v1-v46 main link
+# silently depended on a never-reproduced ad-hoc object sitting in the
+# shared output dir. Only dll.c, not dllimport.c (dllImportSymbols isn't
+# referenced by anything main-side, only the loaded-module side needs it)
+# and definitely not dllstartup.c (that file has its OWN main() -- the
+# loaded-module entry point, would collide with the real one if compiled
+# in here).
+echo "=== amiga/dll (dll.c only -- loader side) ==="
+$GCC $CFLAGS $MGLINC -c "$SRC_WIN\dll\dll.c" -o "$OUT_WIN\dll.o"
+
 echo "=== Phase 2 (amiga platform glue) compile-only pass complete, no errors ==="

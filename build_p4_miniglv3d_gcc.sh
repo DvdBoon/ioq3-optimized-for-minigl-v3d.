@@ -46,8 +46,8 @@ echo "=== MiniGLV3D backend/hw (v3d_debug.c, -DDEBUG) ==="
 $GCC $BASEFLAGS -DDEBUG -c v3d_debug.c -o "$OUT_WIN\v3d_debug.o"
 
 cd "$DEMOSRC"
-echo "=== MiniGLV3D demos (mglv3d_log_ioq3.c) ==="
-$GCC $BASEFLAGS -c mglv3d_log_ioq3.c -o "$OUT_WIN\mglv3d_log_ioq3.o"
+echo "=== MiniGLV3D demos (mglv3d_log_noop.c) ==="
+$GCC $BASEFLAGS -c mglv3d_log_noop.c -o "$OUT_WIN\mglv3d_log_noop.o"
 echo "=== MiniGLV3D demos (mglv3d_build_version_noop.c) ==="
 $GCC $BASEFLAGS -c mglv3d_build_version_noop.c -o "$OUT_WIN\mglv3d_build_version_noop.o"
 
