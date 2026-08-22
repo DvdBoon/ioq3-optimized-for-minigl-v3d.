@@ -195,23 +195,39 @@ static void Main_MenuDraw( void ) {
 	refdef.time = uis.realtime;
 
 	/* FIX (2026-08-22): real vanilla-Quake3 distance is 300, but the real
-	 * banner5.md3 (extracted from data/PAK0.PK3) has frame bounds
-	 * size=(119.5, 409.23, 115.75) -- its Y-extent (409.23, the screen-
-	 * horizontal axis) is genuinely 18.13% wider than the frustum's own
-	 * visible width at distance 300 with fov_x=60 (346.41), a real
-	 * measured geometric overrun (not a driver bug -- every viewport-
-	 * register/projection/vertex-shader mechanism this investigation
-	 * tested came back pixel-exact in isolation; see
-	 * project_minigl_v3d_ioq3_menu_banner_position_investigation memory
-	 * for the full trail). 354 = 300*1.1813 is the precise distance
-	 * where the frustum's visible width exactly equals the model's real
-	 * width -- hardware-confirmed: clears the crop with no
-	 * overcorrection. Likely a pre-existing tightness in the original
-	 * content that a real, soft-edged additive glow shader naturally
-	 * masks on a direct renderer; this port's own (separately fixed)
-	 * frozen-viewport-register bug was what made it dramatically
-	 * visible. */
-	origin[0] = 354;
+	 * banner5.md3 (extracted from data/PAK0.PK3) has real frame bounds
+	 * minBounds=(-119.70,-200.59,-21.52) maxBounds=(-0.19,208.64,94.23)
+	 * -- Y (the screen-horizontal axis) is NOT centered on the model's
+	 * own local origin (the point AnglesToAxis below rotates around):
+	 * the min side extends 200.59, the max side 208.64, an inherent
+	 * ~4-unit off-center asymmetry in the source content itself.
+	 *
+	 * This function's own `adjust = 5.0*sin(realtime/5000)` yaw sway
+	 * (below) rotates the entity +/-5 degrees continuously -- combined
+	 * with the off-center pivot, the two sides sweep DIFFERENT worst-
+	 * case distances from center (points farther from an off-center
+	 * pivot travel a wider arc for the same rotation angle). Computed
+	 * precisely (rotating all 4 bounding-box corners through +/-5
+	 * degrees, taking the true min/max): worst-case min side reaches
+	 * -210.26, worst-case max side reaches +218.28 -- genuinely
+	 * asymmetric, right side needing more margin than left.
+	 *
+	 * Earlier attempts got progressively closer but each missed a real
+	 * factor: 354 = 300*1.1813 only covered the STATIC (unrotated)
+	 * model's TOTAL width (409.23) -- fixed the crop at rest but not
+	 * through the sway. 362 = 354.40*1.02165 accounted for rotation but
+	 * incorrectly assumed the extra width would center symmetrically in
+	 * the frustum -- it doesn't, because the frustum itself IS symmetric
+	 * (centered on origin) while the model is not, so the correct
+	 * distance must cover the LARGER (right) requirement on BOTH sides,
+	 * not the combined total split evenly. Required frustum half-width
+	 * is therefore 218.28 (not half of 428.54); at distance 300 with
+	 * fov_x=60 the frustum's real half-width is 173.21
+	 * (300*tan(30 deg)) -- distance scales linearly with a fixed fov, so
+	 * 300*(218.28/173.21) = 378.07, precisely computed, not estimated.
+	 * Yaw doesn't affect the vertical (Z) extent, so no separate fov_y
+	 * adjustment is needed for the sway itself. */
+	origin[0] = 378;
 	origin[1] = 0;
 	origin[2] = -32;
 

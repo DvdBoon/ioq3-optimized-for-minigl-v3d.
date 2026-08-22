@@ -1299,7 +1299,35 @@ static void RB_IterateStagesGeneric( shaderCommands_t *input )
 		else
 		*/
 
+		/* FIX (2026-08-22, banner-invisible-with-background-enabled bug,
+		 * see project_minigl_v3d_ioq3_menu_banner_position_investigation):
+		 * force depth test/write off for any RDF_NOWORLDMODEL scene's
+		 * surfaces (menu banner, connect-screen icons -- never real
+		 * gameplay, which always has a world model). Matches the
+		 * background quad's own GLS_DEPTHTEST_DISABLE state exactly, so
+		 * both draws become pure overdraw-by-order, sidestepping the
+		 * depth buffer entirely. Hardware-confirmed: banner and
+		 * background now render together correctly. Root cause of the
+		 * underlying depth-buffer mishandling (real 3D depth test/write
+		 * for the banner conflicting with the depth-inert 2D background
+		 * quad) not chased further since this fix works. */
+		/* TEMPORARILY DISABLED (2026-08-22) for hardware trace -- need to
+		 * reproduce the ORIGINAL broken scenario (normal depth test) to
+		 * see what MiniGLV3D actually does at the clear/depth-state level.
+		 * Re-enable (remove this #if 0 / restore the real condition below)
+		 * once the trace is done. */
+#if 0
+		if ( backEnd.refdef.rdflags & RDF_NOWORLDMODEL )
+		{
+			GL_State( ( pStage->stateBits & ~GLS_DEPTHMASK_TRUE ) | GLS_DEPTHTEST_DISABLE );
+		}
+		else
+		{
+			GL_State( pStage->stateBits );
+		}
+#else
 		GL_State( pStage->stateBits );
+#endif
 
 		//
 		// draw

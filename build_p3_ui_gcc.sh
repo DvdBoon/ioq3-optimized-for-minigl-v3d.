@@ -17,8 +17,7 @@ mkdir -p "$OUT"
 
 CFLAGS="-std=c99 -O0 -mcpu=68020 -m68881 -mcrt=clib2 \
 -fno-strict-aliasing -fno-builtin-cos -fno-builtin-sin \
--DAMIGAOS -DNDEBUG -DBOTLIB -DUSE_LOCAL_HEADERS -DDLL -DNO_VM_COMPILED \
--DMGLV3D_TEST_NO_MENU_BACKGROUND"
+-DAMIGAOS -DNDEBUG -DBOTLIB -DUSE_LOCAL_HEADERS -DDLL -DNO_VM_COMPILED"
 
 cd "$ROOT/code/q3_ui"
 for f in ui_addbots ui_atoms ui_cdkey ui_cinematics ui_confirm ui_connect \
@@ -39,7 +38,8 @@ echo "=== ui (ui_syscalls.c) ==="
 $GCC $CFLAGS -c ui_syscalls.c -o "$OUT_WIN\ui_syscalls.o"
 
 cd "$ROOT/code/qcommon"
-for f in q_math q_shared; do
+for f in q_math q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 \
+         q_shared7 q_shared8; do
   echo "=== qcommon ($f.c) [q3_ui-local copy] ==="
   $GCC $CFLAGS -c "$f.c" -o "$OUT_WIN\\$f.o"
 done

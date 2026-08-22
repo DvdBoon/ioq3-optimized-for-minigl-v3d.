@@ -19,7 +19,9 @@ CFLAGS="-std=c99 -O0 -mcpu=68020 -m68881 -mcrt=clib2 \
 
 cd "$SRC"
 for f in cm_load cm_patch cm_polylib cm_test cm_trace cmd common cvar \
-         files huffman md4 msg net_chan net_ip q_math q_shared md5 puff \
+         files huffman md4 msg net_chan net_ip q_math \
+         q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 \
+         q_shared7 q_shared8 md5 puff \
          unzip ioapi vm vm_interpreted; do
   echo "=== qcommon ($f.c) ==="
   $GCC $CFLAGS -c "$f.c" -o "$OUT_WIN\\$f.o"

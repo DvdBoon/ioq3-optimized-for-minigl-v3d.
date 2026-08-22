@@ -31,7 +31,8 @@ for f in bg_lib bg_misc bg_pmove bg_slidemove; do
 done
 
 cd "$ROOT/code/qcommon"
-for f in q_math q_shared; do
+for f in q_math q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 \
+         q_shared7 q_shared8; do
   echo "=== qcommon ($f.c) [cgame-local copy] ==="
   $GCC $CFLAGS -c "$f.c" -o "$OUT_WIN\\$f.o"
 done

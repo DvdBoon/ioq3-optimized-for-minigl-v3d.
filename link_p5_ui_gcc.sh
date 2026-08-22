@@ -21,7 +21,8 @@ ui_removebots ui_saveconfig ui_serverinfo ui_servers2 ui_setup ui_sound \
 ui_sparena ui_specifyserver ui_specifyleague ui_splevel ui_sppostgame \
 ui_spskill ui_startserver ui_team ui_teamorders ui_video ui_login \
 ui_rankings ui_spreset ui_rankstatus ui_signup ui_syscalls q_math \
-q_shared bg_misc amiga_ui dll dllimport dllstartup"
+q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 q_shared7 q_shared8 \
+bg_misc amiga_ui dll dllimport dllstartup"
 OBJS=""; for f in $FILES; do OBJS="$OBJS $OUT_WIN\\$f.o"; done
 
 # Build number -- bump alongside QUAKE3_BUILD_VERSION (amiga_glimp.c /
@@ -29,7 +30,7 @@ OBJS=""; for f in $FILES; do OBJS="$OBJS $OUT_WIN\\$f.o"; done
 # named ui68k-vNN.dll; rename to ui68k.dll (the fixed name Sys_LoadDll
 # actually loads, via FS_FindVM's own module-name convention) same as
 # always done with the main executable.
-UI_BUILD_VERSION=65
+UI_BUILD_VERSION=73
 
 $GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$OUTDIR_WIN\ui68k-v${UI_BUILD_VERSION}.dll" $OBJS -L"$LIBM020" -lm881 -lm -lamiga
 echo "LINK exit=$? -- output: $OUTDIR_WIN\ui68k-v${UI_BUILD_VERSION}.dll"

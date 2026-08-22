@@ -63,7 +63,7 @@ SERVER="sv_bot sv_ccmds sv_client sv_game sv_init sv_main sv_net_chan sv_snapsho
 
 AMIGA="amiga_glimp amiga_input amiga_main amiga_mhandler amiga_shared amiga_snd snd_int68k dll"
 
-SHARED="q_math q_shared"
+SHARED="q_math q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 q_shared7 q_shared8"
 
 MINIGL_SRC="aclip context draw fog glu hclip init matrix others texture vertexarray \
 vertexbuffer_min vertexelements viewport"
@@ -81,7 +81,7 @@ echo "total objects to link: $NUMFILES"
 # Build number matches QUAKE3_BUILD_VERSION (code/amiga/amiga_glimp.c's
 # GLimp_Init) -- bump both together on every rebuild, same permanent
 # convention as glquake_gcc_O3_m881_v89 / ref_gl_v135_showcase.dll.
-QUAKE3_BUILD_VERSION=62
+QUAKE3_BUILD_VERSION=81
 
 $GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$BUILDOUT_WIN\quake3-68k-gcc-v${QUAKE3_BUILD_VERSION}" \
   $OBJS \

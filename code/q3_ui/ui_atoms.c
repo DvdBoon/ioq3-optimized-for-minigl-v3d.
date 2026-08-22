@@ -1261,7 +1261,6 @@ void UI_Refresh( int realtime )
 				trap_R_ClearScene();
 				trap_R_RenderScene( &refdef );
 			}
-#ifndef MGLV3D_TEST_NO_MENU_BACKGROUND
 			// draw the background
 			if( uis.activemenu->showlogo ) {
 				UI_DrawHandlePic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, uis.menuBackShader );
@@ -1269,7 +1268,6 @@ void UI_Refresh( int realtime )
 			else {
 				UI_DrawHandlePic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, uis.menuBackNoLogoShader );
 			}
-#endif
 		}
 
 		if (uis.activemenu->draw)

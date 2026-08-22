@@ -1330,19 +1330,6 @@ static const void *RB_SwapBuffers( const void *data )
 
 	GLimp_EndFrame();
 
-	/* One-shot auto-screenshot -- see tr_local.h's comment on
-	 * tr_autoShotPending/tr_autoShotDone for the full rationale. Runs
-	 * right after the real present, so this captures a fully composited
-	 * frame, not a partial one. Same call MiniGLV3D's own proven demos
-	 * use (blend_hw_verify_lerp_fullscreen.c etc), not ioq3's own TGA
-	 * screenshot path. */
-	if ( tr_autoShotPending && !tr_autoShotDone )
-	{
-		mglWriteShotPPM( "Work:PistormQuake/quake3_menu_auto_shot.ppm" );
-		tr_autoShotDone = qtrue;
-		tr_autoShotPending = qfalse;
-	}
-
 	backEnd.projection2D = qfalse;
 
 	return (const void *)(cmd + 1);

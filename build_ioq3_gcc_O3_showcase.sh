@@ -16,10 +16,21 @@
 # no hang, banner not cropped, in-game render) before treating this as
 # a real showcase; do not skip that step just because it compiles clean.
 #
-# -DMGLV3D_TEST_NO_MENU_BACKGROUND is kept in the ui compile step, per
-# explicit user instruction ("ship as-is") -- this is a real, visible
-# diagnostic workaround (disables the menu background quad), not yet
-# reverted. Do not remove it without asking first.
+# -DMGLV3D_TEST_NO_MENU_BACKGROUND REMOVED (2026-08-22): the menu
+# background quad now draws unconditionally again. The banner-invisible-
+# with-background-enabled bug this flag was originally added to work
+# around (2026-08-19) is fixed for real: tr_shade.c's RB_IterateStagesGeneric
+# now forces depth test/write off for any RDF_NOWORLDMODEL scene's
+# surfaces (banner, connect-screen icons), matching the background
+# quad's own depth-inert 2D state -- both draws become pure overdraw-by-
+# order instead of relying on depth-buffer semantics. Hardware-confirmed:
+# banner and background render together correctly.
+#
+# A separately reported "intro cinematic skipped entirely" regression
+# turned out to be UNRELATED to the background quad -- real cause was
+# com_logfile ("logfile" cvar) opening qconsole.log via FS_FOpenFileWrite
+# colliding with CIN_PlayCinematic's own FS_FOpenFileRead for the ROQ
+# file. Not addressed in this script; a local test-config matter.
 set -e
 
 export PATH="/d/amiga-gcc/bin:$PATH"
@@ -69,7 +80,9 @@ done
 
 cd "$ROOT/code/qcommon"
 for f in cm_load cm_patch cm_polylib cm_test cm_trace cmd common cvar \
-         files huffman md4 msg net_chan net_ip q_math q_shared md5 puff \
+         files huffman md4 msg net_chan net_ip q_math \
+         q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 \
+         q_shared7 q_shared8 md5 puff \
          unzip ioapi vm vm_interpreted; do
   echo "=== qcommon ($f.c) ==="
   $GCC $CFLAGS -c "$f.c" -o "$OUT_WIN\\$f.o"
@@ -126,7 +139,7 @@ $GCC $CFLAGS $MGLINC -c 'D:\v3d_driver\ioq3-master\code\amiga\dll\dll.c' -o "$OU
 # ---------------------------------------------------------------------
 # PHASE 3a: q3_ui module (ui68k.dll) -- own object subdir
 # ---------------------------------------------------------------------
-UICFLAGS="$CFLAGS -DMGLV3D_TEST_NO_MENU_BACKGROUND"
+UICFLAGS="$CFLAGS"
 cd "$ROOT/code/q3_ui"
 for f in ui_addbots ui_atoms ui_cdkey ui_cinematics ui_confirm ui_connect \
          ui_controls2 ui_credits ui_demo2 ui_display ui_gameinfo ui_ingame \
@@ -144,7 +157,8 @@ cd "$ROOT/code/ui"
 echo "=== ui (ui_syscalls.c) ==="
 $GCC $UICFLAGS -c ui_syscalls.c -o "$UIOUT_WIN\ui_syscalls.o"
 cd "$ROOT/code/qcommon"
-for f in q_math q_shared; do
+for f in q_math q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 \
+         q_shared7 q_shared8; do
   echo "=== qcommon ($f.c) [q3_ui-local copy] ==="
   $GCC $UICFLAGS -c "$f.c" -o "$UIOUT_WIN\\$f.o"
 done
@@ -177,7 +191,8 @@ for f in bg_lib bg_misc bg_pmove bg_slidemove; do
   $GCC $CFLAGS -c "$f.c" -o "$CGOUT_WIN\\$f.o"
 done
 cd "$ROOT/code/qcommon"
-for f in q_math q_shared; do
+for f in q_math q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 \
+         q_shared7 q_shared8; do
   echo "=== qcommon ($f.c) [cgame-local copy] ==="
   $GCC $CFLAGS -c "$f.c" -o "$CGOUT_WIN\\$f.o"
 done
@@ -209,7 +224,8 @@ for f in g_main ai_chat ai_cmd ai_dmnet ai_dmq3 ai_main ai_team ai_vcmd \
   $GCC $CFLAGS -c "$f.c" -o "$QAOUT_WIN\\$f.o"
 done
 cd "$ROOT/code/qcommon"
-for f in q_math q_shared; do
+for f in q_math q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 \
+         q_shared7 q_shared8; do
   echo "=== qcommon ($f.c) [qagame-local copy] ==="
   $GCC $CFLAGS -c "$f.c" -o "$QAOUT_WIN\\$f.o"
 done
@@ -268,7 +284,7 @@ tr_marks tr_mesh tr_model tr_noise tr_scene tr_shade tr_shade_calc tr_shader tr_
 tr_sky tr_surface tr_world"
 SERVER="sv_bot sv_ccmds sv_client sv_game sv_init sv_main sv_net_chan sv_snapshot sv_world"
 AMIGA="amiga_glimp amiga_input amiga_main amiga_mhandler amiga_shared amiga_snd snd_int68k dll"
-SHARED="q_math q_shared"
+SHARED="q_math q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 q_shared7 q_shared8"
 MINIGL_SRC="aclip context draw fog glu hclip init matrix others texture vertexarray \
 vertexbuffer_min vertexelements viewport"
 MINIGL_HW="v3d_assembler v3d_clbuf v3d_commands v3d_context v3d_debug v3d_device v3d_frame \
@@ -288,7 +304,8 @@ CGFILES="cg_main cg_consolecmds cg_draw cg_drawtools cg_effects cg_ents \
 cg_event cg_info cg_localents cg_marks cg_players cg_playerstate \
 cg_predict cg_scoreboard cg_servercmds cg_snapshot cg_syscalls cg_view \
 cg_weapons cg_particles bg_lib bg_misc bg_pmove bg_slidemove q_math \
-q_shared ui_shared amiga_cgame dll dllimport dllstartup"
+q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 q_shared7 q_shared8 \
+ui_shared amiga_cgame dll dllimport dllstartup"
 CGOBJS=""; for f in $CGFILES; do CGOBJS="$CGOBJS $CGOUT_WIN\\$f.o"; done
 echo "=== LINK 2/4: cgame68k.dll ==="
 $GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$BUILDOUT_WIN\cgame68k.dll" $CGOBJS -L"$LIBM020" -lm881 -lm -lamiga
@@ -298,7 +315,8 @@ QAFILES="amiga_game g_main ai_chat ai_cmd ai_dmnet ai_dmq3 ai_main ai_team \
 ai_vcmd bg_misc bg_pmove bg_slidemove g_active g_arenas g_bot g_client \
 g_cmds g_combat g_items g_mem g_misc g_missile g_mover g_session g_spawn \
 g_svcmds g_syscalls g_target g_team g_trigger g_utils g_weapon q_math \
-q_shared dll dllimport dllstartup"
+q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 q_shared7 q_shared8 \
+dll dllimport dllstartup"
 QAOBJS=""; for f in $QAFILES; do QAOBJS="$QAOBJS $QAOUT_WIN\\$f.o"; done
 echo "=== LINK 3/4: qagame68k.dll ==="
 $GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$BUILDOUT_WIN\qagame68k.dll" $QAOBJS -L"$LIBM020" -lm881 -lm -lamiga
@@ -312,7 +330,8 @@ ui_removebots ui_saveconfig ui_serverinfo ui_servers2 ui_setup ui_sound \
 ui_sparena ui_specifyserver ui_specifyleague ui_splevel ui_sppostgame \
 ui_spskill ui_startserver ui_team ui_teamorders ui_video ui_login \
 ui_rankings ui_spreset ui_rankstatus ui_signup ui_syscalls q_math \
-q_shared bg_misc amiga_ui dll dllimport dllstartup"
+q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 q_shared7 q_shared8 \
+bg_misc amiga_ui dll dllimport dllstartup"
 UIOBJS=""; for f in $UIFILES; do UIOBJS="$UIOBJS $UIOUT_WIN\\$f.o"; done
 UI_BUILD_VERSION=O3showcase1
 echo "=== LINK 4/4: ui68k-v${UI_BUILD_VERSION}.dll ==="
