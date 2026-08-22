@@ -546,6 +546,22 @@ static void RB_BeginDrawingView (void)
 #endif
 	}
 
+	/* TEMPORARY (2026-08-21), until the ui_atoms.c background quad is
+	 * reinstated: RDF_NOWORLDMODEL means "not rendering the world (icons,
+	 * menus, etc)" -- no world/backdrop underneath a color clear could
+	 * ever clobber. UI_Refresh's own per-frame RenderScene call (the
+	 * original smearing fix) resets projection2D every frame, but that
+	 * alone never did the actual visual refresh -- the background quad's
+	 * own full-screen color draw did, by consuming that reset state.
+	 * With the background quad temporarily disabled for a diagnostic,
+	 * nothing performs that refresh any more, so do it here instead, via
+	 * a real clear. Revert once the background quad is back. */
+	if ( backEnd.refdef.rdflags & RDF_NOWORLDMODEL )
+	{
+		clearBits |= GL_COLOR_BUFFER_BIT;
+		qglClearColor( 0.0f, 0.0f, 0.0f, 1.0f );
+	}
+
 	qglClear( clearBits );
 
 	if ( ( backEnd.refdef.rdflags & RDF_HYPERSPACE ) )
@@ -1030,10 +1046,18 @@ static const void *RB_StretchPic ( const void *data )
 
 	cmd = (const stretchPicCommand_t *)data;
 
-	if ( !backEnd.projection2D )
-	{
-		RB_SetGL2D();
-	}
+	/* FIX (2026-08-21, screen-not-clearing-on-non-main-menu-screens
+	 * investigation): was `if (!backEnd.projection2D) RB_SetGL2D();` --
+	 * projection2D only ever resets to qfalse via a real 3D scene render
+	 * (RB_BeginDrawingView). Any UI screen that never submits a 3D scene
+	 * (i.e. every menu except the main menu, which renders its banner
+	 * model every frame) would call RB_SetGL2D() exactly once, ever --
+	 * the first 2D draw after startup -- and never again for the rest
+	 * of the session, no matter how many other menus got visited after.
+	 * Whatever RB_SetGL2D() sets up (viewport/scissor/ortho projection)
+	 * needs to be genuinely re-issued every frame on this hardware, not
+	 * cached as a one-time mode switch -- unconditional now. */
+	RB_SetGL2D();
 
 	shader = cmd->shader;
 
@@ -1169,10 +1193,8 @@ void RB_ShowImages( void )
 	float	x, y, w, h;
 	int	start, end;
 
-	if ( !backEnd.projection2D )
-	{
-		RB_SetGL2D();
-	}
+	// see RB_StretchPic's own comment on the same fix
+	RB_SetGL2D();
 
 	qglClear( GL_COLOR_BUFFER_BIT );
 
@@ -1307,6 +1329,19 @@ static const void *RB_SwapBuffers( const void *data )
 	//GLimp_LogComment( "***************** RB_SwapBuffers *****************\n\n\n" ); // Cowcat
 
 	GLimp_EndFrame();
+
+	/* One-shot auto-screenshot -- see tr_local.h's comment on
+	 * tr_autoShotPending/tr_autoShotDone for the full rationale. Runs
+	 * right after the real present, so this captures a fully composited
+	 * frame, not a partial one. Same call MiniGLV3D's own proven demos
+	 * use (blend_hw_verify_lerp_fullscreen.c etc), not ioq3's own TGA
+	 * screenshot path. */
+	if ( tr_autoShotPending && !tr_autoShotDone )
+	{
+		mglWriteShotPPM( "Work:PistormQuake/quake3_menu_auto_shot.ppm" );
+		tr_autoShotDone = qtrue;
+		tr_autoShotPending = qfalse;
+	}
 
 	backEnd.projection2D = qfalse;
 

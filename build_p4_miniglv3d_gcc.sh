@@ -18,7 +18,7 @@ mkdir -p "$OUT"
 
 MGLOPT="-fno-strict-aliasing -fno-builtin-cos -fno-builtin-sin"
 MGLINC="-I$GLINC -I$BACKENDINC"
-BASEFLAGS="-std=c99 -O2 -mcpu=68020 -m68881 -mcrt=clib2 $MGLOPT $MGLINC"
+BASEFLAGS="-std=c99 -O0 -mcpu=68020 -m68881 -mcrt=clib2 $MGLOPT $MGLINC"
 
 cd "$GLSRC"
 for f in aclip context draw fog glu hclip init matrix others texture \

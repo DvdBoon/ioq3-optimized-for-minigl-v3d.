@@ -14,7 +14,7 @@ GLINC='D:\v3d_driver\MiniGLV3D\gl\include'
 BACKENDINC='D:\v3d_driver\MiniGLV3D\backend\include'
 mkdir -p "$OUT"
 
-CFLAGS="-std=c99 -O2 -mcpu=68020 -m68881 -mcrt=clib2 \
+CFLAGS="-std=c99 -O0 -mcpu=68020 -m68881 -mcrt=clib2 \
 -fno-strict-aliasing -fno-builtin-cos -fno-builtin-sin \
 -DAMIGAOS -DNDEBUG -DBOTLIB -DUSE_LOCAL_HEADERS -DDLL -DNO_VM_COMPILED"
 MGLINC="-I$GLINC -I$BACKENDINC"

@@ -31,6 +31,11 @@ int	r_numpolys;
 int	r_firstScenePoly;
 int	r_numpolyverts;
 
+/* One-shot auto-screenshot -- see tr_local.h's own comment on this pair
+ * for the full rationale. */
+qboolean tr_autoShotPending = qfalse;
+qboolean tr_autoShotDone = qfalse;
+
 /*
 ====================
 R_InitNextFrame
@@ -389,6 +394,17 @@ void RE_RenderScene( const refdef_t *fd )
 
 	tr.refdef.num_entities = r_numentities - r_firstSceneEntity;
 	tr.refdef.entities = &backEndData->entities[r_firstSceneEntity];
+
+	/* One-shot auto-screenshot trigger -- see tr_local.h's comment on
+	 * tr_autoShotPending/tr_autoShotDone. A RDF_NOWORLDMODEL scene with
+	 * a real entity only ever happens for the main menu's banner render
+	 * (Main_MenuDraw) or the error-message menu -- both are exactly the
+	 * "menu has visibly drawn something" signal this needs. Consumed and
+	 * latched in RB_SwapBuffers once the frame is actually presented. */
+	if ( !tr_autoShotDone && ( tr.refdef.rdflags & RDF_NOWORLDMODEL ) && tr.refdef.num_entities > 0 )
+	{
+		tr_autoShotPending = qtrue;
+	}
 
 	tr.refdef.num_dlights = r_numdlights - r_firstSceneDlight;
 	tr.refdef.dlights = &backEndData->dlights[r_firstSceneDlight];

@@ -15,7 +15,7 @@ OUT=/d/v3d_driver/ioq3-master/ioquake3_objs_68k_gcc/q3_ui
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
-CFLAGS="-std=c99 -O2 -mcpu=68020 -m68881 -mcrt=clib2 \
+CFLAGS="-std=c99 -O0 -mcpu=68020 -m68881 -mcrt=clib2 \
 -fno-strict-aliasing -fno-builtin-cos -fno-builtin-sin \
 -DAMIGAOS -DNDEBUG -DBOTLIB -DUSE_LOCAL_HEADERS -DDLL -DNO_VM_COMPILED \
 -DMGLV3D_TEST_NO_MENU_BACKGROUND"

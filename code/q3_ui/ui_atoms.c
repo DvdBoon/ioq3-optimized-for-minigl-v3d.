@@ -1208,18 +1208,59 @@ void UI_Refresh( int realtime )
 	{
 		if (uis.activemenu->fullscreen)
 		{
-			/* DIAGNOSTIC (2026-08-19, render-stall/invisible-banner
-			 * investigation, task #98): this background quad draws BEFORE
-			 * the 3D banner scene (Main_MenuDraw runs right below, via
-			 * uis.activemenu->draw()) -- so it can't be overwriting the
-			 * banner by simple z-order, and RB_SetGL2D sets
-			 * GLS_DEPTHTEST_DISABLE for all 2D drawing, so it shouldn't be
-			 * occluding it via depth test either. Both already checked by
-			 * reading the source. Skipping it here anyway as a direct
-			 * empirical test, in case something else about it (texture/
-			 * blend state left active into the 3D scene render, etc.) is
-			 * interfering in a way source-reading didn't catch. TEMPORARY,
-			 * revert once resolved. */
+			/* FIX (2026-08-21): every fullscreen menu needs a real
+			 * trap_R_RenderScene() call, every frame, even with zero
+			 * entities -- without one, RB_StretchPic's projection2D
+			 * gate (tr_backend.c) never re-runs RB_SetGL2D after the
+			 * very first 2D draw of the session, so the screen stops
+			 * clearing/updating correctly on every menu except the main
+			 * one (which already renders its banner model every frame).
+			 * Hardware-confirmed: making RB_SetGL2D unconditional did
+			 * NOT fix it on its own -- this RenderScene call, matching
+			 * Main_MenuDraw's own refdef setup exactly, is what actually
+			 * does. See project_minigl_v3d_ioq3_quake3_startup_hang
+			 * memory for the full investigation.
+			 *
+			 * FIX (2026-08-22): skip this for showlogo menus (s_main,
+			 * s_errorMessage) -- those already make their OWN separate
+			 * ClearScene/RenderScene call every frame from inside
+			 * Main_MenuDraw (banner render), so this block would fire
+			 * a SECOND ClearScene/RenderScene in the same frame right
+			 * before it. That double call, combined with this block's
+			 * new full-screen real color clear (see tr_backend.c), was
+			 * hardware-confirmed to hang the start menu on frame 1 --
+			 * not a render stall (those exit via v3d_submit_timeout),
+			 * a genuine soft hang. gl_FrameBegin's frame_active guard
+			 * rules out a simple double-lock as the cause; root cause
+			 * of the hang itself is still open, this just avoids the
+			 * double call that triggers it. */
+			if ( !uis.activemenu->showlogo )
+			{
+				refdef_t refdef;
+				float rx, ry, rw, rh;
+
+				memset( &refdef, 0, sizeof( refdef ) );
+				refdef.rdflags = RDF_NOWORLDMODEL;
+				AxisClear( refdef.viewaxis );
+
+				/* TEMPORARY, until the background quad is reinstated: full
+				 * screen, not just the banner's own 640x120 -- needed so
+				 * the real color clear below (tr_backend.c, gated on
+				 * RDF_NOWORLDMODEL) actually covers the whole screen. */
+				rx = 0; ry = 0; rw = SCREEN_WIDTH; rh = SCREEN_HEIGHT;
+				UI_AdjustFrom640( &rx, &ry, &rw, &rh );
+				refdef.x = rx;
+				refdef.y = ry;
+				refdef.width = rw;
+				refdef.height = rh;
+
+				refdef.fov_x = 60;
+				refdef.fov_y = 19.6875;
+				refdef.time = uis.realtime;
+
+				trap_R_ClearScene();
+				trap_R_RenderScene( &refdef );
+			}
 #ifndef MGLV3D_TEST_NO_MENU_BACKGROUND
 			// draw the background
 			if( uis.activemenu->showlogo ) {

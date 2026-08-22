@@ -1757,6 +1757,24 @@ extern	backEndData_t	*backEndData; // the second one may not be allocated
 
 extern	volatile renderCommandList_t *renderCommandList;
 
+/* One-shot auto-screenshot (2026-08-22): the UI's console is currently
+ * broken (no visible prompt) and menu screens can't reach key bindings
+ * at all (KEYCATCH_UI routes every key to the UI VM before CL_ParseBinding
+ * ever runs -- see cl_keys.c's CL_KeyDownEvent), so there's no way to
+ * trigger a screenshot manually from a menu right now. This pair lets
+ * RE_RenderScene (tr_scene.c) flag "a RDF_NOWORLDMODEL scene with a real
+ * entity just got submitted" -- which only ever happens for the main
+ * menu's own banner render (Main_MenuDraw, ui_menu.c) or the error-message
+ * menu, never any other screen -- and RB_SwapBuffers (tr_backend.c) acts
+ * on it right after the frame is actually presented (GLimp_EndFrame),
+ * so the capture reflects a fully composited frame, not a partial one.
+ * Fires once per session (tr_autoShotDone latches after the first hit),
+ * via MiniGLV3D's own proven MGLWriteShotPPM path -- ioq3's own TGA
+ * screenshot path (RB_TakeScreenshot/GLReadPixels) is separately known to
+ * capture mid-render, torn frames; this sidesteps that entirely. */
+extern	qboolean tr_autoShotPending;
+extern	qboolean tr_autoShotDone;
+
 void *R_GetCommandBuffer( int bytes );
 void RB_ExecuteRenderCommands( const void *data );
 

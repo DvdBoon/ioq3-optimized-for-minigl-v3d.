@@ -183,12 +183,35 @@ static void Main_MenuDraw( void ) {
 	refdef.height = h;
 
 	adjust = 0; // JDC: Kenneth asked me to stop this 1.0 * sin( (float)uis.realtime / 1000 );
+
+	/* Real, standard vanilla-Quake3 values -- restored after the distance/
+	 * FOV manipulation tests (both confirmed the model renders too large
+	 * for its box at these exact numbers). Testing now moves to
+	 * SetViewportAndScissor's own glFrustum substitution (tr_backend.c)
+	 * instead of changing these application-level values. */
 	refdef.fov_x = 60 + adjust;
 	refdef.fov_y = 19.6875 + adjust;
 
 	refdef.time = uis.realtime;
 
-	origin[0] = 300;
+	/* FIX (2026-08-22): real vanilla-Quake3 distance is 300, but the real
+	 * banner5.md3 (extracted from data/PAK0.PK3) has frame bounds
+	 * size=(119.5, 409.23, 115.75) -- its Y-extent (409.23, the screen-
+	 * horizontal axis) is genuinely 18.13% wider than the frustum's own
+	 * visible width at distance 300 with fov_x=60 (346.41), a real
+	 * measured geometric overrun (not a driver bug -- every viewport-
+	 * register/projection/vertex-shader mechanism this investigation
+	 * tested came back pixel-exact in isolation; see
+	 * project_minigl_v3d_ioq3_menu_banner_position_investigation memory
+	 * for the full trail). 354 = 300*1.1813 is the precise distance
+	 * where the frustum's visible width exactly equals the model's real
+	 * width -- hardware-confirmed: clears the crop with no
+	 * overcorrection. Likely a pre-existing tightness in the original
+	 * content that a real, soft-edged additive glow shader naturally
+	 * masks on a direct renderer; this port's own (separately fixed)
+	 * frozen-viewport-register bug was what made it dramatically
+	 * visible. */
+	origin[0] = 354;
 	origin[1] = 0;
 	origin[2] = -32;
 
@@ -207,18 +230,7 @@ static void Main_MenuDraw( void ) {
 	ent.renderfx = RF_LIGHTING_ORIGIN | RF_NOSHADOW;
 	VectorCopy( ent.origin, ent.oldorigin );
 
-	/* DIAGNOSTIC (2026-08-19, render-stall investigation, task #98):
-	 * MGLV3D_FORCE_NOBLEND (MiniGLV3D-wide, forces GL_BLEND off for
-	 * every draw) hw-confirmed fixes the stall -- narrowing down to
-	 * whether THIS specific draw (the floating banner model, the only
-	 * 3D scene render this project's UI module has ever done) is the
-	 * trigger. Scene still clears and renders exactly as before
-	 * (trap_R_RenderScene below unchanged) -- only the model itself is
-	 * withheld, isolating it from "does RenderScene-from-UI at all
-	 * matter" as a separate question. TEMPORARY, revert once resolved. */
-#ifndef MGLV3D_TEST_NO_MENU_LOGO
 	trap_R_AddRefEntityToScene( &ent );
-#endif
 
 	trap_R_RenderScene( &refdef );
 

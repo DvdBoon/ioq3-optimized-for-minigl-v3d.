@@ -29,7 +29,7 @@ OBJS=""; for f in $FILES; do OBJS="$OBJS $OUT_WIN\\$f.o"; done
 # named ui68k-vNN.dll; rename to ui68k.dll (the fixed name Sys_LoadDll
 # actually loads, via FS_FindVM's own module-name convention) same as
 # always done with the main executable.
-UI_BUILD_VERSION=44
+UI_BUILD_VERSION=65
 
 $GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$OUTDIR_WIN\ui68k-v${UI_BUILD_VERSION}.dll" $OBJS -L"$LIBM020" -lm881 -lm -lamiga
 echo "LINK exit=$? -- output: $OUTDIR_WIN\ui68k-v${UI_BUILD_VERSION}.dll"
