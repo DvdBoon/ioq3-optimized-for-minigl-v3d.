@@ -376,7 +376,45 @@ void R_AddBrushModelSurfaces ( trRefEntity_t *ent )
 
 	if ( clip == CULL_OUT )
 		return;
-	
+
+	/* FIX (2026-08-23, walls-disappear-at-distance investigation, part
+	 * 3): R_SetFarClip (tr_main.c) measures its zFar distance purely
+	 * against tr.viewParms.visBounds -- which, before this fix, was
+	 * ONLY ever expanded by R_RecursiveWorldNode (this file, above) for
+	 * the static WORLD model's own BSP leaf traversal. Brush entities
+	 * (func_wall/func_group/moving platforms/large decorative walls
+	 * mappers sometimes group as a separate bmodel -- reached via THIS
+	 * function, not R_RecursiveWorldNode at all) never contributed to
+	 * visBounds, regardless of the leaf/node bounds fixes already made
+	 * (parts 1 and 2, same investigation) -- those only ever helped the
+	 * subset of this wall's geometry that's genuinely part of
+	 * worldspawn's own tree. R_CullLocalBox just above already
+	 * transforms bmodel->bounds' 8 corners into world space via
+	 * tr.or.origin/tr.or.axis for its own cull test -- same exact
+	 * pattern repeated here to fold those same corners into visBounds
+	 * instead of discarding them. See
+	 * project_minigl_v3d_ioq3_walls_disappear_distance_investigation
+	 * memory for the full account. */
+	{
+		int	i;
+
+		for ( i = 0 ; i < 8 ; i++ )
+		{
+			vec3_t	v, corner;
+
+			v[0] = bmodel->bounds[i&1][0];
+			v[1] = bmodel->bounds[(i>>1)&1][1];
+			v[2] = bmodel->bounds[(i>>2)&1][2];
+
+			VectorCopy( tr.or.origin, corner );
+			VectorMA( corner, v[0], tr.or.axis[0], corner );
+			VectorMA( corner, v[1], tr.or.axis[1], corner );
+			VectorMA( corner, v[2], tr.or.axis[2], corner );
+
+			AddPointToBounds( corner, tr.viewParms.visBounds[0], tr.viewParms.visBounds[1] );
+		}
+	}
+
 	R_SetupEntityLighting ( &tr.refdef, ent );
 	R_DlightBmodel( bmodel );
 
@@ -548,19 +586,27 @@ static void R_RecursiveWorldNode( mnode_t *node, unsigned int planeBits, unsigne
 
 	#if 1
 	{
-		#if 1
-		if(node->nummarksurfaces == 0) // spearmint - test Cowcat
-		{
-			//ri.Printf(PRINT_ALL, "nummarksurfaces = 0\n");
-			return;
-		}
-		#endif
-
 		// leaf node, so add mark surfaces
 		int		c;
 		msurface_t	*surf, **mark;
 
 		tr.pc.c_leafs++;
+
+		/* FIX (2026-08-23, walls-disappear-at-distance investigation):
+		 * the "spearmint - test Cowcat" nummarksurfaces==0 early return
+		 * used to sit above this block and skip it (including the vis
+		 * bounds update below) for any leaf with no surfaces of its own.
+		 * That's a real bug, not just an optimization: R_SetFarClip's
+		 * dynamic far-clip distance is measured against
+		 * tr.viewParms.visBounds, and an empty (but visible, in-frustum)
+		 * leaf sitting between the camera and a distant wall was never
+		 * contributing to those bounds, undercounting the far clip plane
+		 * below the real distance to walls that should still be visible.
+		 * Stock id-software code (see the #if 0'd R_AddLeafSurfaces
+		 * above) always updates bounds for every visited leaf regardless
+		 * of surface count -- restored that here. The surface loop below
+		 * already handles nummarksurfaces==0 correctly on its own (zero
+		 * iterations), so the early return bought nothing but this bug. */
 
 		// add to z buffer bounds
 		if ( node->mins[0] < tr.viewParms.visBounds[0][0] )

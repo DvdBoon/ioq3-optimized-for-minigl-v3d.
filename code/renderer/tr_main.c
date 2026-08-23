@@ -502,7 +502,88 @@ static void R_SetFarClip( void )
 		}
 	}
 
-	tr.viewParms.zFar = sqrt( farthestCornerDistance );
+	/* RE-ADDED (2026-08-24, walls-disappear-at-distance investigation,
+	 * on top of the tr_bsp.c/tr_world.c bounds fixes -- SF_FACE/
+	 * SF_TRIANGLES bounds, node-bounds propagation, brush-entity bounds):
+	 * a real CPU-side far-plane clipper was tried and hardware-tested as
+	 * a way to avoid needing any margin at all, but caused real
+	 * regressions across three separate attempts and was removed; see
+	 * project_minigl_v3d_ioq3_walls_disappear_distance_investigation
+	 * memory for the full account.
+	 *
+	 * LINEAR-FIT MARGIN (2026-08-24, user-directed): a straight line
+	 * through the two known-good points -- D=1500 needs 15% (->1725),
+	 * D=1950 needs 30% (->2535) -- both from real hardware testing.
+	 * Solving zFar' = m*D + b for those two points gives m=1.8, b=-975:
+	 *   zFar' = 1.8*D - 975
+	 * Verified: 1.8*1500-975=1725 (=1500*1.15 exactly); 1.8*1950-975=
+	 * 2535 (=1950*1.30 exactly). Still just a 2-point linear fit, not a
+	 * derived curve -- untested away from these two D values, and by
+	 * construction gives LESS than D itself below D~1219 (where the
+	 * line crosses D), so it's clamped there: never let padding produce
+	 * a SMALLER zFar than the raw unpadded distance. */
+	/* v2 (2026-08-24, user-directed): v113's 1.8/-975 fit ("better but
+	 * still not ok") wasn't enough margin. Slope bumped 1.8->1.9 (more
+	 * margin at every D above the seam), and the old "clamp to D itself,
+	 * i.e. 0% extra" below D~1219 replaced with a flat 10% instead --
+	 * small rooms now get SOME margin too, not none. D=1219 is the exact
+	 * point the OLD 1.8/-975 line crossed D itself (0.8*D=975 ->
+	 * D=1218.75) -- kept as the seam here too, where it happens to land
+	 * close to the new branches (1219*1.10=1340.9 vs 1.9*1219-975=
+	 * 1341.1, ~0.2 apart -- effectively continuous). Still empirical,
+	 * still only anchored by this session's real test points. */
+	{
+		float mglv3d_rawZFar = (float)sqrt( farthestCornerDistance );
+		float mglv3d_paddedZFar;
+
+		if ( mglv3d_rawZFar < 1219.0f )
+		{
+			mglv3d_paddedZFar = mglv3d_rawZFar * 1.10f;
+		}
+		else
+		{
+			mglv3d_paddedZFar = 1.9f * mglv3d_rawZFar - 975.0f;
+		}
+
+		tr.viewParms.zFar = mglv3d_paddedZFar;
+	}
+
+	/* DIAGNOSTIC (2026-08-23), unconditional but effectively a no-op in
+	 * the real release build: mglv3d_log() is MiniGLV3D's own logger --
+	 * the release build links mglv3d_log_noop.c (does nothing), the
+	 * zclipdiag test build links mglv3d_log_ioq3.c (writes real output
+	 * to Work:PistormQ3/mglv3d_debug.log, the SAME file the ZCLIP probe
+	 * in draw.c already writes to). zFar itself is a plain scalar,
+	 * independent of camera orientation/position -- unlike the ZCLIP
+	 * probe's z_s/w_s/device_z numbers, comparing this raw value
+	 * directly across builds tells unambiguously whether a leaf/node
+	 * bounds fix (tr_bsp.c) actually changed the computed far clip
+	 * distance, instead of inferring it from position-dependent numbers
+	 * captured at two not-quite-identical player spots. Capped at 500
+	 * lines so it can't run away. */
+	{
+		static long zfar_diag_count = 0;
+
+		if ( zfar_diag_count < 500 )
+		{
+			extern void mglv3d_log( const char *msg );
+			char zfar_diag_line[96];
+
+			/* ADDED (2026-08-24): player position alongside zFar --
+			 * previous version logged the scalar alone, which left no way
+			 * to tell WHICH real-world location (courtyard vs gate, etc.)
+			 * a given zFar value came from without guessing from value
+			 * clustering. tr.viewParms.or.origin is the real camera/view
+			 * origin for this frame. */
+			sprintf( zfar_diag_line, "ZFAR %.3f org=(%.1f,%.1f,%.1f)\n",
+			         (double)tr.viewParms.zFar,
+			         (double)tr.viewParms.or.origin[0],
+			         (double)tr.viewParms.or.origin[1],
+			         (double)tr.viewParms.or.origin[2] );
+			mglv3d_log( zfar_diag_line );
+			zfar_diag_count++;
+		}
+	}
 }
 
 /*

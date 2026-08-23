@@ -1714,6 +1714,62 @@ static void R_SetParent (mnode_t *node, mnode_t *parent)
 
 /*
 =================
+R_ExpandNodeBounds
+
+FIX (2026-08-23, walls-disappear-at-distance investigation, part 2):
+the per-leaf surface-bounds expansion below (R_LoadNodesAndLeafs) only
+widens LEAF boxes -- but R_RecursiveWorldNode's frustum-cull test
+(tr_world.c) walks the tree TOP-DOWN, testing every DECISION NODE's own
+mins/maxs first. Those decision-node boxes still come straight from the
+compiled .bsp file (dnode_t.mins/maxs, set above in R_LoadNodesAndLeafs'
+node-loading loop) -- the SAME too-tight, brush-only compiler
+approximation the leaf fix addresses, just one level up. A parent whose
+own box doesn't reach a leaf's newly-expanded true extent can cull the
+whole branch before recursion ever reaches that leaf, silently
+defeating the leaf fix for anything far enough down the tree.
+Hardware-confirmed: part 1 (leaf-only) measurably helped (walls
+disappeared farther away) but didn't fully close the gap -- exactly
+what this missing half explains.
+
+Standard bottom-up bounding-volume-hierarchy fixup: every decision
+node's box becomes the union of its own compiled box and both
+(already-recursively-fixed) children's boxes, so a node can never be
+smaller than what it actually contains. Leaves return immediately --
+their own bounds are already correct after the surface-bounds loop
+above. Called once on the root (node 0, always the tree root in this
+BSP format) after that loop finishes.
+=================
+*/
+static void R_ExpandNodeBounds( mnode_t *node )
+{
+	int	k;
+
+	if ( node->contents != CONTENTS_NODE )
+	{
+		return;
+	}
+
+	R_ExpandNodeBounds( node->children[0] );
+	R_ExpandNodeBounds( node->children[1] );
+
+	for ( k = 0 ; k < 3 ; k++ )
+	{
+		if ( node->children[0]->mins[k] < node->mins[k] )
+			node->mins[k] = node->children[0]->mins[k];
+
+		if ( node->children[1]->mins[k] < node->mins[k] )
+			node->mins[k] = node->children[1]->mins[k];
+
+		if ( node->children[0]->maxs[k] > node->maxs[k] )
+			node->maxs[k] = node->children[0]->maxs[k];
+
+		if ( node->children[1]->maxs[k] > node->maxs[k] )
+			node->maxs[k] = node->children[1]->maxs[k];
+	}
+}
+
+/*
+=================
 R_LoadNodesAndLeafs
 =================
 */
@@ -1788,10 +1844,130 @@ static void R_LoadNodesAndLeafs ( const lump_t *nodeLump, const lump_t *leafLump
 
 		out->firstmarksurface = s_worldData.marksurfaces + LittleLong(inLeaf->firstLeafSurface);
 		out->nummarksurfaces = LittleLong(inLeaf->numLeafSurfaces);
-	}	
+
+		/* FIX (2026-08-23, walls-disappear-at-distance investigation):
+		 * out->mins/maxs above is the leaf bounding box the MAP COMPILER
+		 * baked into the .bsp file (dleaf_t.mins/maxs) -- it reflects the
+		 * BRUSH geometry the compiler used to build the BSP tree, and is
+		 * never corrected at runtime. R_RecursiveWorldNode (tr_world.c)
+		 * uses THIS SAME out->mins/maxs for both frustum culling and
+		 * R_SetFarClip's visBounds/zFar measurement (tr_main.c) -- an
+		 * undersized leaf box directly undershoots zFar for any surface
+		 * whose real geometry pokes past it, hardware-confirmed (real
+		 * ZCLIP diagnostic logging showed MiniGLV3D's own CPU-side math,
+		 * using the exact coordinate-shader formula, already computing
+		 * device_z > 1.0 for a large tessellated wall's far cells -- not
+		 * a driver/QPU bug, a genuine input-data gap).
+		 *
+		 * ATTEMPT 1 (SF_GRID/patches only) was NOT sufficient on its own
+		 * -- hardware-tested, wall still disappeared. Broadened to cover
+		 * every surface type that can legitimately extend beyond its
+		 * compiled leaf box, not just true Bezier patches:
+		 *   - SF_FACE (ParseFace above): the ORDINARY flat brush-face
+		 *     surface type -- no precomputed bounds field exists at all
+		 *     (srfSurfaceFace_t has none), so this computes one directly
+		 *     from cv->points[i][0..2] (real xyz, first 3 of the 8-float
+		 *     point record). Large flat walls get split into many
+		 *     lightmap-sized SF_FACE surfaces at compile time (the
+		 *     regular ~257-unit grid pattern the ZCLIP log actually
+		 *     showed is this, not patch tessellation) -- this is almost
+		 *     certainly the real surface type for the wall in question.
+		 *   - SF_GRID (patches): kept from attempt 1, uses
+		 *     grid->meshBounds (already computed by
+		 *     R_SubdividePatchToGrid from every tessellated vertex).
+		 *   - SF_TRIANGLES (misc_model geometry): has its own bounds[2]
+		 *     field already computed at load time, but tr_local.h's own
+		 *     struct comment flags it "// FIXME: use this!" -- stock
+		 *     id-tech3 computes it and then never actually uses it for
+		 *     culling anywhere. Wiring it in here too, same reasoning.
+		 * See
+		 * project_minigl_v3d_ioq3_walls_disappear_distance_investigation
+		 * memory for the full account. */
+		{
+			int	ms;
+
+			for ( ms = 0 ; ms < out->nummarksurfaces ; ms++ )
+			{
+				msurface_t	*surf = out->firstmarksurface[ms];
+				vec3_t		smins, smaxs;
+				qboolean	haveBounds = qfalse;
+
+				if ( !surf->data )
+				{
+					continue;
+				}
+
+				switch ( *((surfaceType_t *)surf->data) )
+				{
+					case SF_GRID:
+					{
+						srfGridMesh_t	*grid = (srfGridMesh_t *)surf->data;
+
+						VectorCopy( grid->meshBounds[0], smins );
+						VectorCopy( grid->meshBounds[1], smaxs );
+						haveBounds = qtrue;
+						break;
+					}
+
+					case SF_TRIANGLES:
+					{
+						srfTriangles_t	*tris = (srfTriangles_t *)surf->data;
+
+						VectorCopy( tris->bounds[0], smins );
+						VectorCopy( tris->bounds[1], smaxs );
+						haveBounds = qtrue;
+						break;
+					}
+
+					case SF_FACE:
+					{
+						srfSurfaceFace_t	*face = (srfSurfaceFace_t *)surf->data;
+						int			pi;
+
+						if ( face->numPoints > 0 )
+						{
+							ClearBounds( smins, smaxs );
+
+							for ( pi = 0 ; pi < face->numPoints ; pi++ )
+							{
+								AddPointToBounds( face->points[pi], smins, smaxs );
+							}
+
+							haveBounds = qtrue;
+						}
+						break;
+					}
+
+					default:
+						break;
+				}
+
+				if ( haveBounds )
+				{
+					int	k;
+
+					for ( k = 0 ; k < 3 ; k++ )
+					{
+						if ( smins[k] < out->mins[k] )
+							out->mins[k] = smins[k];
+
+						if ( smaxs[k] > out->maxs[k] )
+							out->maxs[k] = smaxs[k];
+					}
+				}
+			}
+		}
+	}
 
 	// chain decendants
 	R_SetParent (s_worldData.nodes, NULL);
+
+	// FIX (2026-08-23, walls-disappear-at-distance investigation, part 2)
+	// -- see R_ExpandNodeBounds' own header comment. Must run after every
+	// leaf's mins/maxs above has already been expanded by the
+	// surface-bounds loop, and after children[] pointers are valid (set
+	// in the node-loading loop above, not dependent on R_SetParent).
+	R_ExpandNodeBounds( s_worldData.nodes );
 }
 
 //=============================================================================
