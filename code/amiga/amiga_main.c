@@ -324,7 +324,26 @@ int main(int argc, char **argv)
 	int 	i, len;
 	
 	if(SocketBase == NULL)
+	{
 		SocketBase = OpenLibrary("bsdsocket.library",0L);
+
+		/* FIX (2026-08-23, flooding "select() syscall failed" warnings):
+		 * OpenLibrary used to be called here with no error check at all,
+		 * so a failed open left SocketBase permanently NULL for the whole
+		 * session with no indication why. If bsdsocket.library isn't
+		 * running, it isn't going to start itself mid-session -- no retry
+		 * here, just a clear one-time warning instead of silently
+		 * continuing with a dead network subsystem. See net_ip.c's
+		 * NET_Sleep for the other half of this fix (stops select() from
+		 * being called at all once there's no valid socket, which is what
+		 * was actually flooding the console every frame). */
+		if ( SocketBase == NULL )
+		{
+			Com_Printf( "WARNING: couldn't open bsdsocket.library -- "
+			            "networking will be unavailable this session (no local/internet "
+			            "connect, no server hosting).\n" );
+		}
+	}
 
 	//Sys_CreateConsole();
 

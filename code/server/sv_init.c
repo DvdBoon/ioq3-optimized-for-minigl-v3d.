@@ -738,7 +738,18 @@ void SV_Init (void)
 	// systeminfo
 	Cvar_Get ("sv_cheats", "1", CVAR_SYSTEMINFO | CVAR_ROM );
 	sv_serverid = Cvar_Get ("sv_serverid", "0", CVAR_SYSTEMINFO | CVAR_ROM );
-	sv_pure = Cvar_Get ("sv_pure", "1", CVAR_SYSTEMINFO );
+	/* FIX (2026-08-23): default changed from "1" to "0". sv_pure=1 forces
+	 * cgame into verified-bytecode mode (cl_cgame.c), rejecting this
+	 * project's native cgame68k.dll -- and since this platform has no
+	 * bytecode compiler (NO_VM_COMPILED), that falls back to the plain
+	 * interpreter running the stock id-Software cgame.qvm instead of this
+	 * project's own native build. Singleplayer (spmap) never touches this
+	 * cvar at all and has no UI control for it, so it always inherited
+	 * whatever this default was. Multiplayer's own "Pure Server" checkbox
+	 * (ui_startserver.c) still works normally -- this only changes what a
+	 * freshly-opened Start Server screen starts with; still fully
+	 * user-controllable for real hosting against untrusted clients. */
+	sv_pure = Cvar_Get ("sv_pure", "0", CVAR_SYSTEMINFO );
 #ifdef USE_VOIP
 	sv_voip = Cvar_Get ("sv_voip", "1", CVAR_SYSTEMINFO | CVAR_LATCH);
 	Cvar_CheckRange( sv_voip, 0, 1, qtrue );

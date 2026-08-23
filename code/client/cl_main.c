@@ -3603,7 +3603,19 @@ void CL_Init( void )
 	cl_noprint = Cvar_Get( "cl_noprint", "0", 0 );
 
 #ifdef UPDATE_SERVER_NAME
-	cl_motd = Cvar_Get ("cl_motd", "1", 0);
+	/* FIX (2026-08-23, intermittent hard hang on "connect localhost" /
+	 * singleplayer game start): default changed from "1" to "0".
+	 * CL_RequestMotd (called unconditionally by CL_Connect_f, even for
+	 * "localhost", before the localhost-specific logic even runs) does a
+	 * real DNS lookup against UPDATE_SERVER_NAME (qcommon.h, defaults to
+	 * "update.quake3arena.com" -- id Software's long-defunct update
+	 * server) when this cvar is nonzero. A slow or hanging resolution
+	 * there blocks the whole connect flow for a long time, entirely
+	 * unrelated to the actual local game -- this is what produced the
+	 * intermittent, network-availability-dependent hang. Purely dead
+	 * weight on this platform either way (the server hasn't existed in
+	 * years), for singleplayer and multiplayer connects alike. */
+	cl_motd = Cvar_Get ("cl_motd", "0", 0);
 #endif
 
 	cl_timeout = Cvar_Get ("cl_timeout", "200", 0);

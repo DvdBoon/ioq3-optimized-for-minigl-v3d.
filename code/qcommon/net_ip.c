@@ -2029,6 +2029,25 @@ void NET_Sleep(int msec)
 	}
 #endif
 
+#ifdef AMIGAOS
+	if(highestfd == INVALID_SOCKET)
+	{
+		/* FIX (2026-08-23): same class of problem as the _WIN32 case
+		 * above -- bsdsocket.library rejects select() with zero valid
+		 * file descriptors (this is the real cause of the "select()
+		 * syscall failed: No such file or directory" warning flooding
+		 * the console every frame whenever ip_socket never bound, e.g.
+		 * bsdsocket.library wasn't ready yet at startup -- see
+		 * amiga_main.c's OpenLibrary retry fix). Sleep via plain
+		 * usleep() (clib2, unrelated to bsdsocket) instead of hammering
+		 * a syscall that can never succeed here -- amiga_main.c's own
+		 * Sys_Sleep is #if 0'd out ("not used now"), not actually
+		 * compiled, so can't be called from here. */
+		usleep(1000 * msec);
+		return;
+	}
+#endif
+
 	timeout.tv_sec = msec/1000;
 	timeout.tv_usec = (msec%1000)*1000;
 
