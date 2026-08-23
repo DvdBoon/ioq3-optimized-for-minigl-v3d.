@@ -92,6 +92,46 @@ typedef int SOCKET;
 typedef int		ioctlarg_t;
 #define socketError	errno
 
+/* FIX (2026-08-23, "WARNING: NET_IPSocket: ioctl FIONBIO: Unknown error 0"
+ * on every socket open, real bsdsocket.library errno now confirmed wired
+ * up via SetErrnoPtr (amiga_main.c) and still showing 0): clib2's generic
+ * ioctl() wrapper is not reliable for socket file descriptors on this
+ * platform -- it's built for AmigaDOS-style file handles, not bsdsocket.
+ * The library's own native function is IoctlSocket(), called directly
+ * through its vector table instead of going through clib2's device-
+ * agnostic dispatch. FIONBIO's value (_IOW('f',126,...), sys/filio.h) is
+ * the same BSD-style ioctl request code either way, so this is a drop-in
+ * replacement for this one call, not a new request code.
+ *
+ * IoctlSocket is a real AmigaOS library-vector call, not a plain
+ * linkable symbol -- it needs the real inline-stub machinery from
+ * <proto/bsdsocket.h>, a plain extern declaration doesn't link. That
+ * header also declares its own getaddrinfo/freeaddrinfo/getnameinfo,
+ * which collide with this file's own local reimplementations of those
+ * same functions further down -- #undef those 3 names right after
+ * including it so this file's own declarations for them still work. */
+#ifdef AMIGAOS
+#include <proto/bsdsocket.h>
+#undef gai_strerror
+#undef getaddrinfo
+#undef freeaddrinfo
+#undef getnameinfo
+#undef ioctlsocket
+#define ioctlsocket(fd, req, arg)	IoctlSocket((LONG)(fd), (ULONG)(req), (APTR)(arg))
+/* FIX (2026-08-23, same class of bug as IoctlSocket above, checked
+ * proactively): closesocket was plain close() -- another generic,
+ * dual-purpose clib2 function (used for both regular file handles and
+ * sockets) with the same dispatch-reliability risk for bsdsocket file
+ * descriptors on this platform. bsdsocket.library's own native
+ * equivalent is CloseSocket(), called at 14 different sites throughout
+ * this file (every error-cleanup path, shutdown, restart, retry loop) --
+ * if close() wasn't actually freeing the socket at the library level
+ * even while appearing to succeed, that's a real, previously invisible
+ * resource leak over a long session. */
+#undef closesocket
+#define closesocket(fd)	CloseSocket((LONG)(fd))
+#endif
+
 #endif
 
 static qboolean usingSocks = qfalse;
@@ -2051,7 +2091,24 @@ void NET_Sleep(int msec)
 	timeout.tv_sec = msec/1000;
 	timeout.tv_usec = (msec%1000)*1000;
 
+	/* FIX (2026-08-23, "Warning: select() syscall failed: No such file or
+	 * directory" flooding, now confirmed to happen even with a genuinely
+	 * valid, bound ip_socket -- once NET_IPSocket itself works after the
+	 * IoctlSocket fix above, this AMIGAOS-only guard's precondition
+	 * (highestfd == INVALID_SOCKET) stops triggering, so the real
+	 * select() call below runs every frame): same root cause as the
+	 * ioctl()/IoctlSocket case -- clib2's generic select() wrapper isn't
+	 * reliable for bsdsocket file descriptors on this platform either.
+	 * bsdsocket.library's own native equivalent is WaitSelect(), which
+	 * takes an extra ULONG* signals parameter (Exec signal integration,
+	 * unused here -> NULL) and a struct __timeval* instead of struct
+	 * timeval* -- same binary layout (tv_sec/tv_usec), just renamed in
+	 * the NDK headers to avoid clashing with clib2's own definition. */
+#ifdef AMIGAOS
+	retval = WaitSelect( highestfd + 1, (APTR)&fdr, NULL, NULL, (struct __timeval *)&timeout, NULL );
+#else
 	retval = select(highestfd + 1, &fdr, NULL, NULL, &timeout);
+#endif
 
 	if(retval == SOCKET_ERROR)
 		Com_Printf("Warning: select() syscall failed: %s\n", NET_ErrorString());

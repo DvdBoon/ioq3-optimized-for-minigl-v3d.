@@ -35,8 +35,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <dos/dos.h>
 #include <proto/dos.h>
 #include <proto/exec.h>
+#include <proto/bsdsocket.h>
 
 #pragma pack(pop)
+
+#include <errno.h>
 
 #ifdef DLL
 #include "dll.h"
@@ -342,6 +345,20 @@ int main(int argc, char **argv)
 			Com_Printf( "WARNING: couldn't open bsdsocket.library -- "
 			            "networking will be unavailable this session (no local/internet "
 			            "connect, no server hosting).\n" );
+		}
+
+		/* FIX (2026-08-23, "Unknown error 0" on every socket-call
+		 * warning, e.g. "NET_IPSocket: ioctl FIONBIO: Unknown error 0"):
+		 * bsdsocket.library reports its own errors through a SEPARATE
+		 * mechanism (Errno()), not the standard C errno global, unless
+		 * explicitly told where to write them via SetErrnoPtr. Without
+		 * this call, net_ip.c's NET_ErrorString() (which just reads
+		 * plain errno) always sees 0 regardless of what actually went
+		 * wrong -- every socket-error warning on this platform has been
+		 * meaningless since this was never wired up. */
+		else
+		{
+			SetErrnoPtr( &errno, sizeof(errno) );
 		}
 	}
 

@@ -81,7 +81,7 @@ echo "total objects to link: $NUMFILES"
 # Build number matches QUAKE3_BUILD_VERSION (code/amiga/amiga_glimp.c's
 # GLimp_Init) -- bump both together on every rebuild, same permanent
 # convention as glquake_gcc_O3_m881_v89 / ref_gl_v135_showcase.dll.
-QUAKE3_BUILD_VERSION=85
+QUAKE3_BUILD_VERSION=91
 
 $GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$BUILDOUT_WIN\quake3-68k-gcc-v${QUAKE3_BUILD_VERSION}" \
   $OBJS \

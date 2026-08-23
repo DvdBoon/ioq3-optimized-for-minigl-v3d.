@@ -1299,7 +1299,30 @@ static void RB_IterateStagesGeneric( shaderCommands_t *input )
 		else
 		*/
 
-		GL_State( pStage->stateBits );
+		/* FIX (2026-08-23, re-added after the driver-level GEQUAL
+		 * override that used to cover this -- see draw.c's own comment --
+		 * turned out to defeat normal depth occlusion for fire/torch/lava
+		 * glow shaders throughout real gameplay, hardware-confirmed as
+		 * the cause of fire rendering through walls): force depth
+		 * test/write off for any RDF_NOWORLDMODEL scene's surfaces (menu
+		 * banner, connect-screen icons -- never real gameplay, which
+		 * always has a world model). Matches the background quad's own
+		 * GLS_DEPTHTEST_DISABLE state exactly, so both draws become pure
+		 * overdraw-by-order, sidestepping the depth buffer entirely for
+		 * menu scenes only -- gameplay draws are untouched, so this
+		 * can't reintroduce the fire-through-walls bug. Root cause of
+		 * the underlying depth-buffer mishandling (real 3D depth
+		 * test/write for the banner conflicting with the depth-inert 2D
+		 * background quad) still not chased further since this fix
+		 * works and can't affect gameplay. */
+		if ( backEnd.refdef.rdflags & RDF_NOWORLDMODEL )
+		{
+			GL_State( ( pStage->stateBits & ~GLS_DEPTHMASK_TRUE ) | GLS_DEPTHTEST_DISABLE );
+		}
+		else
+		{
+			GL_State( pStage->stateBits );
+		}
 
 		//
 		// draw
