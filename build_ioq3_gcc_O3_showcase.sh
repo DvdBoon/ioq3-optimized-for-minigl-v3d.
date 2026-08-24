@@ -58,6 +58,26 @@ CFLAGS="-std=c99 -O3 -mcpu=68020 -m68881 -mcrt=clib2 \
 -fno-strict-aliasing -fno-builtin-cos -fno-builtin-sin \
 -DAMIGAOS -DNDEBUG -DBOTLIB -DUSE_LOCAL_HEADERS -DDLL -DNO_VM_COMPILED"
 
+# ROOT-CAUSED, 2026-08-25 (upgraded from a broader -O2 pin): the real
+# GCC 6.5.0b -O3 codegen bug in BotLoadCharacterFromFile (be_ai_char_
+# p1b1.c) -- confirmed hardware-bisected down to ONE specific pass,
+# -fgcse-after-reload (a post-register-allocation redundancy pass; this
+# function's heavy cross-call register caching -- &token/source/ch plus
+# 6+ cached function pointers live across dozens of calls -- is exactly
+# the shape of code that pass has a real history of miscompiling in
+# other GCC versions too). Full real -O3 with just this one pass
+# disabled is hardware-confirmed correct -- keeps every other -O3
+# optimization for this function, unlike the broader -O2 pin this
+# replaces. See project_minigl_v3d_ioq3_o3_bots_missing memory. If a
+# freshly-built GCC 6.5.0b (bebbo/amiga-gcc, amiga6 branch) ever
+# reproduces this same bug, add -fno-gcse-after-reload to glquake's and
+# Quake2's -O3 build scripts too (and any future -O3 script) as a
+# preventive measure -- this looks like a general GCC 6.5.0b/m68k-
+# backend bug, not something specific to this one function.
+O0FLAGS="-std=c99 -O3 -mcpu=68020 -m68881 -mcrt=clib2 -fno-gcse-after-reload \
+-fno-strict-aliasing -fno-builtin-cos -fno-builtin-sin \
+-DAMIGAOS -DNDEBUG -DBOTLIB -DUSE_LOCAL_HEADERS -DDLL -DNO_VM_COMPILED"
+
 # ---------------------------------------------------------------------
 # PHASE 1: main executable's own library components (shared $OUT dir)
 # ---------------------------------------------------------------------
@@ -98,11 +118,16 @@ done
 cd "$ROOT/code/botlib"
 for f in be_aas_bspq3 be_aas_cluster be_aas_debug be_aas_entity be_aas_file \
          be_aas_main be_aas_move be_aas_optimize be_aas_reach be_aas_route \
-         be_aas_routealt be_aas_sample be_ai_char be_ai_chat be_ai_gen \
-         be_ai_goal be_ai_move be_ai_weap be_ai_weight be_ea be_interface \
-         l_crc l_libvar l_log l_memory l_precomp l_script l_struct; do
+         be_aas_routealt be_aas_sample be_ai_char_p1a be_ai_char_p1b2 \
+         be_ai_char_p2 be_ai_chat be_ai_gen be_ai_goal be_ai_move be_ai_weap \
+         be_ai_weight be_ea be_interface l_crc l_libvar l_log l_memory \
+         l_precomp l_script l_struct; do
   echo "=== botlib ($f.c) ==="
   $GCC $CFLAGS -c "$f.c" -o "$OUT_WIN\\$f.o"
+done
+for f in be_ai_char_p1b1; do
+  echo "=== botlib ($f.c) [real -O3 minus -fno-gcse-after-reload, confirmed fix] ==="
+  $GCC $O0FLAGS -c "$f.c" -o "$OUT_WIN\\$f.o"
 done
 
 cd "$ROOT/code/renderer"
@@ -266,8 +291,9 @@ $GCC $MGLBASE -c mglv3d_build_version_noop.c -o "$OUT_WIN\mglv3d_build_version_n
 # ---------------------------------------------------------------------
 BOTLIB="be_aas_bspq3 be_aas_cluster be_aas_debug be_aas_entity be_aas_file be_aas_main \
 be_aas_move be_aas_optimize be_aas_reach be_aas_route be_aas_routealt be_aas_sample \
-be_ai_char be_ai_chat be_ai_gen be_ai_goal be_ai_move be_ai_weap be_ai_weight be_ea \
-be_interface l_crc l_libvar l_log l_memory l_precomp l_script l_struct"
+be_ai_char_p1a be_ai_char_p1b1 be_ai_char_p1b2 be_ai_char_p2 be_ai_chat be_ai_gen \
+be_ai_goal be_ai_move be_ai_weap be_ai_weight be_ea be_interface l_crc l_libvar l_log \
+l_memory l_precomp l_script l_struct"
 CLIENT="cl_avi cl_cgame cl_cin cl_console cl_input cl_keys cl_main cl_net_chan cl_parse \
 cl_scrn cl_ui snd_adpcm snd_codec snd_codec_wav snd_dma snd_main snd_mem snd_mix snd_wavelet"
 JPEG="jaricom jcapimin jcapistd jcarith jccoefct jccolor jcdctmgr jchuff jcinit jcmainct \
