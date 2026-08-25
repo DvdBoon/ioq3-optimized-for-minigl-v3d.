@@ -280,11 +280,11 @@ MINIGL_DEMOS="mglv3d_build_version_noop mglv3d_log_noop"
 MAINFILES="$BOTLIB $CLIENT $JPEG $ZLIB $QCOMMON $RENDERER $SERVER $AMIGA $SHARED $MINIGL_SRC $MINIGL_HW $MINIGL_DEMOS"
 MAINOBJS=""; for f in $MAINFILES; do MAINOBJS="$MAINOBJS $OUT/$f.o"; done
 
-QUAKE3_BUILD_VERSION=gccfreshshowcase1-114  # must match QUAKE3_BUILD_VERSION in code/amiga/amiga_glimp.c
-echo "=== LINK 1/4: quake3-68k-gccfresh-v${QUAKE3_BUILD_VERSION} (main) ==="
-$GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$BUILDOUT/quake3-68k-gccfresh-v${QUAKE3_BUILD_VERSION}" \
+QUAKE3_BUILD_VERSION=128  # must match QUAKE3_BUILD_VERSION in code/amiga/amiga_glimp.c
+echo "=== LINK 1/4: quake3-68k-v${QUAKE3_BUILD_VERSION} (main) ==="
+$GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$BUILDOUT/quake3-68k-v${QUAKE3_BUILD_VERSION}" \
   $MAINOBJS -L"$LIBM020" -lm881 -lm -lc -lnet -lamiga
-echo "LINK exit=$? -- output: $BUILDOUT/quake3-68k-gccfresh-v${QUAKE3_BUILD_VERSION}"
+echo "LINK exit=$? -- output: $BUILDOUT/quake3-68k-v${QUAKE3_BUILD_VERSION}"
 
 CGFILES="cg_main cg_consolecmds cg_draw cg_drawtools cg_effects cg_ents \
 cg_event cg_info cg_localents cg_marks cg_players cg_playerstate \
@@ -294,8 +294,8 @@ q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 q_shared7 q_shared8 
 ui_shared amiga_cgame dll dllimport dllstartup"
 CGOBJS=""; for f in $CGFILES; do CGOBJS="$CGOBJS $CGOUT/$f.o"; done
 echo "=== LINK 2/4: cgame68k.dll ==="
-$GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$BUILDOUT/cgame68k-gccfresh.dll" $CGOBJS -L"$LIBM020" -lm881 -lm -lamiga
-echo "LINK exit=$? -- output: $BUILDOUT/cgame68k-gccfresh.dll"
+$GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$BUILDOUT/cgame68k.dll" $CGOBJS -L"$LIBM020" -lm881 -lm -lamiga
+echo "LINK exit=$? -- output: $BUILDOUT/cgame68k.dll"
 
 QAFILES="amiga_game g_main ai_chat ai_cmd ai_dmnet ai_dmq3 ai_main ai_team \
 ai_vcmd bg_misc bg_pmove bg_slidemove g_active g_arenas g_bot g_client \
@@ -305,8 +305,8 @@ q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 q_shared7 q_shared8 
 dll dllimport dllstartup"
 QAOBJS=""; for f in $QAFILES; do QAOBJS="$QAOBJS $QAOUT/$f.o"; done
 echo "=== LINK 3/4: qagame68k.dll ==="
-$GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$BUILDOUT/qagame68k-gccfresh.dll" $QAOBJS -L"$LIBM020" -lm881 -lm -lamiga
-echo "LINK exit=$? -- output: $BUILDOUT/qagame68k-gccfresh.dll"
+$GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$BUILDOUT/qagame68k.dll" $QAOBJS -L"$LIBM020" -lm881 -lm -lamiga
+echo "LINK exit=$? -- output: $BUILDOUT/qagame68k.dll"
 
 UIFILES="ui_addbots ui_atoms ui_cdkey ui_cinematics ui_confirm ui_connect \
 ui_controls2 ui_credits ui_demo2 ui_display ui_gameinfo ui_ingame \
@@ -319,7 +319,7 @@ ui_rankings ui_spreset ui_rankstatus ui_signup ui_syscalls q_math \
 q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 q_shared7 q_shared8 \
 bg_misc amiga_ui dll dllimport dllstartup"
 UIOBJS=""; for f in $UIFILES; do UIOBJS="$UIOBJS $UIOUT/$f.o"; done
-UI_BUILD_VERSION=gccfreshshowcase1-114
+UI_BUILD_VERSION=128
 echo "=== LINK 4/4: ui68k-v${UI_BUILD_VERSION}.dll ==="
 $GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$BUILDOUT/ui68k-v${UI_BUILD_VERSION}.dll" $UIOBJS -L"$LIBM020" -lm881 -lm -lamiga
 echo "LINK exit=$? -- output: $BUILDOUT/ui68k-v${UI_BUILD_VERSION}.dll (rename to ui68k.dll when deploying)"

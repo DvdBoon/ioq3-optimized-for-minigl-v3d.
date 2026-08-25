@@ -997,7 +997,10 @@ void R_Register( void )
 	//
 	r_allowExtensions = ri.Cvar_Get( "r_allowExtensions", "1", CVAR_ARCHIVE | CVAR_LATCH );
 	r_ext_compressed_textures = ri.Cvar_Get( "r_ext_compressed_textures", "0", CVAR_ARCHIVE | CVAR_LATCH );
-	r_ext_multitexture = ri.Cvar_Get( "r_ext_multitexture", "0", CVAR_ARCHIVE | CVAR_LATCH ); // was 1 Cowcat
+	/* Real vertex-array multitexture (2026-08-25, r_vertexLight=0 stall
+	 * fix): re-enabled -- see amiga_glimp.c's own GL_ARB_multitexture
+	 * detection block for why "was 1 Cowcat" is safe to restore now. */
+	r_ext_multitexture = ri.Cvar_Get( "r_ext_multitexture", "1", CVAR_ARCHIVE | CVAR_LATCH );
 	r_ext_compiled_vertex_array = ri.Cvar_Get( "r_ext_compiled_vertex_array", "0", CVAR_ARCHIVE | CVAR_LATCH); // was 1 - Cowcat
 	r_ext_texture_env_add = ri.Cvar_Get( "r_ext_texture_env_add", "0", CVAR_ARCHIVE | CVAR_LATCH); // was 1 - Cowcat
 

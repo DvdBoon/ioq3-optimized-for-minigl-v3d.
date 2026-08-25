@@ -30,6 +30,17 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include <mgl/gl.h>
 
+/* Real vertex-array multitexture (2026-08-25, r_vertexLight=0 stall/menu-
+ * hang investigation): mgl/gl.h never defines GL_ADD -- MiniGLV3D doesn't
+ * implement GL_EXT_texture_env_add, so it was never given a value there.
+ * tr_shader.c's collapse[] table needs the real symbol at compile time to
+ * correctly REJECT (not silently corrupt) an additive multitexture
+ * collapse on this platform -- see that file's own comment. Standard
+ * OpenGL 1.1 value, same as every other platform's real <GL/gl.h>. */
+#ifndef GL_ADD
+#define GL_ADD 0x0104
+#endif
+
 #else
 
 #ifdef USE_LOCAL_HEADERS

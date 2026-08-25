@@ -280,7 +280,6 @@ void GLW_StartOpenGL(void)
 	GLW_LoadOpenGL();
 }
 
-#if 0 // Cowcat
 static void stub_glMultiTexCoord2fARB(GLenum target, GLfloat s, GLfloat t)
 {
 	glMultiTexCoord2fARB(target, s, t);
@@ -289,6 +288,15 @@ static void stub_glMultiTexCoord2fARB(GLenum target, GLfloat s, GLfloat t)
 static void stub_glActiveTextureARB(GLenum texture)
 {
 	glActiveTextureARB(texture);
+}
+
+/* Real vertex-array multitexture (2026-08-25, r_vertexLight=0 stall fix):
+ * MiniGLV3D now has a real glClientActiveTextureARB (vertexarray.c) --
+ * see this file's own GL_ARB_multitexture detection block below for why
+ * this was never wired up before. */
+static void stub_glClientActiveTextureARB(GLenum texture)
+{
+	glClientActiveTextureARB(texture);
 }
 
 static void stub_glLockArraysEXT(GLint first, GLsizei count)
@@ -300,7 +308,6 @@ static void stub_glUnlockArraysEXT()
 {
 	glUnlockArrays();
 }
-#endif
 
 static void GLW_InitExtensions( void )
 {
@@ -364,8 +371,14 @@ static void GLW_InitExtensions( void )
 
 	// GL_ARB_multitexture
 
-	#if 0
-	if ( strstr( glConfig.extensions_string, "GL_MGL_ARB_multitexture" )  ) // minigl has no support for varray multitexture
+	/* Real vertex-array multitexture (2026-08-25, r_vertexLight=0 stall
+	 * fix): re-enabled -- MiniGLV3D now has a real glClientActiveTextureARB
+	 * (vertexarray.c) wired up to real per-unit texcoord arrays, so the
+	 * "minigl has no support for varray multitexture" reason this was
+	 * disabled no longer applies. The extension-string check itself was
+	 * always correct (MiniGLV3D really does advertise
+	 * "GL_MGL_ARB_multitexture", others.c) -- only the #if 0 disabled it. */
+	if ( strstr( glConfig.extensions_string, "GL_MGL_ARB_multitexture" )  )
 	{
 		if ( r_ext_multitexture->integer )
 		{
@@ -375,13 +388,13 @@ static void GLW_InitExtensions( void )
 				GLint glint = 0;
 				qglGetIntegerv( GL_MAX_TEXTURE_UNITS_ARB, &glint );
 				glConfig.numTextureUnits = (int) glint;
-				
+
 				if ( glConfig.numTextureUnits > 1 )
 				{
-					qglMultiTexCoord2fARB = stub_glMultiTexCoord2fARB; 
+					qglMultiTexCoord2fARB = stub_glMultiTexCoord2fARB;
 					qglActiveTextureARB = stub_glActiveTextureARB;
-					//qglClientActiveTextureARB = stub_glClientActiveTextureARB; // Cowcat
-					
+					qglClientActiveTextureARB = stub_glClientActiveTextureARB;
+
 					ri.Printf( PRINT_ALL, "...using GL_ARB_multitexture\n" );
 				}
 
@@ -403,7 +416,6 @@ static void GLW_InitExtensions( void )
 	}
 
 	else
-	#endif
 	{
 		//ri.Printf( PRINT_ALL, "...GL_ARB_multitexture not found\n" );
 		ri.Printf( PRINT_ALL, "...not using GL_ARB_multitexture\n" );
@@ -445,7 +457,7 @@ static void GLW_InitExtensions( void )
  * against the exact source state that produced it. Must NOT be gated by
  * any logging-disable flag. Also baked into the output binary's own
  * filename (link_p5_main_gcc.sh) so the two always agree. */
-#define QUAKE3_BUILD_VERSION 120
+#define QUAKE3_BUILD_VERSION 128
 
 void GLimp_Init(void)
 {

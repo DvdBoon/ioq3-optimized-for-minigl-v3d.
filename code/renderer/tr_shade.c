@@ -527,7 +527,14 @@ t1 = most downstream according to spec
 ===================
 */
 
-#if !defined(AMIGAOS) // Cowcat
+/* Real vertex-array multitexture (2026-08-25, r_vertexLight=0 stall fix):
+ * re-enabled for AMIGAOS -- see amiga_glimp.c's own GL_ARB_multitexture
+ * detection block and MiniGLV3D's new glClientActiveTextureARB
+ * (vertexarray.c) for why this now works on this platform. Call site
+ * (RB_IterateStagesGeneric, below) merges the multitexture dispatch into
+ * the existing AMIGAOS branch rather than falling through to this
+ * function's own non-AMIGAOS caller, to preserve two Amiga-only
+ * hardware-confirmed fixes that branch also carries. */
 
 static void DrawMultitextured( shaderCommands_t *input, int stage )
 {
@@ -587,7 +594,6 @@ static void DrawMultitextured( shaderCommands_t *input, int stage )
 
 	GL_SelectTexture( 0 );
 }
-#endif
 
 /*
 ===================
@@ -1278,75 +1284,89 @@ static void RB_IterateStagesGeneric( shaderCommands_t *input )
 
 		#else
 
-		if ( !setArraysOnce )
+		/* Real vertex-array multitexture (2026-08-25, r_vertexLight=0
+		 * stall fix): merged INTO this AMIGAOS branch rather than falling
+		 * through to the non-AMIGAOS branch's own DrawMultitextured call
+		 * above -- that branch lacks the two Amiga-only hardware-confirmed
+		 * fixes (RDF_NOWORLDMODEL depth override, rocketExplosion GEQUAL
+		 * scope) the single-texture sub-path below still needs. */
+		if ( pStage->bundle[1].image[0] != 0 )
 		{
-			qglEnableClientState( GL_COLOR_ARRAY );
-			qglColorPointer( 4, GL_UNSIGNED_BYTE, 0, input->svars.colors );
-			qglTexCoordPointer( 2, GL_FLOAT, 0, input->svars.texcoords[0] ); 
+			DrawMultitextured( input, stage );
 		}
 
-		//
-		// set state
-		//
-		R_BindAnimatedImage( &pStage->bundle[0] );
-
-		/*
-		if ( r_lightmap->integer && ( pStage->bundle[0].isLightmap || pStage->bundle[1].isLightmap ) ) // test no lightmaps
-		{
-			unsigned int stateBits = (pStage->stateBits & ~(GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS)) | (GLS_SRCBLEND_ONE | GLS_DSTBLEND_ZERO);
-			GL_State( stateBits );
-		}
-		else
-		*/
-
-		/* FIX (2026-08-23, re-added after the driver-level GEQUAL
-		 * override that used to cover this -- see draw.c's own comment --
-		 * turned out to defeat normal depth occlusion for fire/torch/lava
-		 * glow shaders throughout real gameplay, hardware-confirmed as
-		 * the cause of fire rendering through walls): force depth
-		 * test/write off for any RDF_NOWORLDMODEL scene's surfaces (menu
-		 * banner, connect-screen icons -- never real gameplay, which
-		 * always has a world model). Matches the background quad's own
-		 * GLS_DEPTHTEST_DISABLE state exactly, so both draws become pure
-		 * overdraw-by-order, sidestepping the depth buffer entirely for
-		 * menu scenes only -- gameplay draws are untouched, so this
-		 * can't reintroduce the fire-through-walls bug. Root cause of
-		 * the underlying depth-buffer mishandling (real 3D depth
-		 * test/write for the banner conflicting with the depth-inert 2D
-		 * background quad) still not chased further since this fix
-		 * works and can't affect gameplay. */
-		if ( backEnd.refdef.rdflags & RDF_NOWORLDMODEL )
-		{
-			GL_State( ( pStage->stateBits & ~GLS_DEPTHMASK_TRUE ) | GLS_DEPTHTEST_DISABLE );
-		}
 		else
 		{
-			GL_State( pStage->stateBits );
-		}
+			if ( !setArraysOnce )
+			{
+				qglEnableClientState( GL_COLOR_ARRAY );
+				qglColorPointer( 4, GL_UNSIGNED_BYTE, 0, input->svars.colors );
+				qglTexCoordPointer( 2, GL_FLOAT, 0, input->svars.texcoords[0] );
+			}
 
-		/* FIX (2026-08-25, ioq3 explosion invisible-square/behind-wall
-		 * investigation): scoped by shader NAME (not GL-state signature --
-		 * see draw.c's own comment on g_mglv3d_force_geqal_scope for why
-		 * that distinction matters), hardware-confirmed fix for the same
-		 * depth-comparison-direction issue already found (but never
-		 * root-caused) for the menu banner's glow. Originally extended to
-		 * all five explosion shaders by structural analysis, but that
-		 * caused a real regression (bullet impacts stopped rendering
-		 * entirely -- hardware-confirmed 2026-08-25), so scoped back to
-		 * rocketExplosion ONLY, the one actually hardware-tested. */
-		{
-			extern int g_mglv3d_force_geqal_scope;
-			g_mglv3d_force_geqal_scope = !strcmp( input->shader->name, "rocketExplosion" );
-		}
+			//
+			// set state
+			//
+			R_BindAnimatedImage( &pStage->bundle[0] );
 
-		//
-		// draw
-		//
-		R_DrawElements( input->numIndexes, input->indexes );
+			/*
+			if ( r_lightmap->integer && ( pStage->bundle[0].isLightmap || pStage->bundle[1].isLightmap ) ) // test no lightmaps
+			{
+				unsigned int stateBits = (pStage->stateBits & ~(GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS)) | (GLS_SRCBLEND_ONE | GLS_DSTBLEND_ZERO);
+				GL_State( stateBits );
+			}
+			else
+			*/
 
-		{
-			extern int g_mglv3d_force_geqal_scope;
-			g_mglv3d_force_geqal_scope = 0;
+			/* FIX (2026-08-23, re-added after the driver-level GEQUAL
+			 * override that used to cover this -- see draw.c's own comment --
+			 * turned out to defeat normal depth occlusion for fire/torch/lava
+			 * glow shaders throughout real gameplay, hardware-confirmed as
+			 * the cause of fire rendering through walls): force depth
+			 * test/write off for any RDF_NOWORLDMODEL scene's surfaces (menu
+			 * banner, connect-screen icons -- never real gameplay, which
+			 * always has a world model). Matches the background quad's own
+			 * GLS_DEPTHTEST_DISABLE state exactly, so both draws become pure
+			 * overdraw-by-order, sidestepping the depth buffer entirely for
+			 * menu scenes only -- gameplay draws are untouched, so this
+			 * can't reintroduce the fire-through-walls bug. Root cause of
+			 * the underlying depth-buffer mishandling (real 3D depth
+			 * test/write for the banner conflicting with the depth-inert 2D
+			 * background quad) still not chased further since this fix
+			 * works and can't affect gameplay. */
+			if ( backEnd.refdef.rdflags & RDF_NOWORLDMODEL )
+			{
+				GL_State( ( pStage->stateBits & ~GLS_DEPTHMASK_TRUE ) | GLS_DEPTHTEST_DISABLE );
+			}
+			else
+			{
+				GL_State( pStage->stateBits );
+			}
+
+			/* FIX (2026-08-25, ioq3 explosion invisible-square/behind-wall
+			 * investigation): scoped by shader NAME (not GL-state signature --
+			 * see draw.c's own comment on g_mglv3d_force_geqal_scope for why
+			 * that distinction matters), hardware-confirmed fix for the same
+			 * depth-comparison-direction issue already found (but never
+			 * root-caused) for the menu banner's glow. Originally extended to
+			 * all five explosion shaders by structural analysis, but that
+			 * caused a real regression (bullet impacts stopped rendering
+			 * entirely -- hardware-confirmed 2026-08-25), so scoped back to
+			 * rocketExplosion ONLY, the one actually hardware-tested. */
+			{
+				extern int g_mglv3d_force_geqal_scope;
+				g_mglv3d_force_geqal_scope = !strcmp( input->shader->name, "rocketExplosion" );
+			}
+
+			//
+			// draw
+			//
+			R_DrawElements( input->numIndexes, input->indexes );
+
+			{
+				extern int g_mglv3d_force_geqal_scope;
+				g_mglv3d_force_geqal_scope = 0;
+			}
 		}
 
 		#endif

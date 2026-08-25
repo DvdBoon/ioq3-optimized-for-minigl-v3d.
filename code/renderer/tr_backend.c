@@ -198,7 +198,15 @@ void GL_TexEnv( GLint env ) // Quake3e cleanup
 			break;
 
 		default:
-			ri.Error( ERR_DROP, "GL_TexEnv: invalid env '%d' passed\n", env );
+			/* Real vertex-array multitexture (2026-08-25, r_vertexLight=0
+			 * stall/menu-hang investigation): print the offending shader's
+			 * name -- tess.shader is the shader currently being drawn
+			 * wherever GL_TexEnv gets called (DrawMultitextured, tr_shade.c,
+			 * is the only caller that can pass a non-constant env), so this
+			 * pinpoints exactly which shader has an invalid/unset
+			 * multitextureEnv instead of just the bad value itself. */
+			ri.Error( ERR_DROP, "GL_TexEnv: invalid env '%d' passed (shader: %s)\n", env,
+				tess.shader ? tess.shader->name : "(null)" );
 			break;
 	}
 }

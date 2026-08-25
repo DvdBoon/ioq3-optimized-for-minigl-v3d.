@@ -2098,11 +2098,28 @@ static collapse_t collapse[] = {
 	{ GLS_DSTBLEND_SRC_COLOR | GLS_SRCBLEND_ZERO, GLS_DSTBLEND_SRC_COLOR | GLS_SRCBLEND_ZERO,
 		GL_MODULATE, GLS_DSTBLEND_ZERO | GLS_SRCBLEND_DST_COLOR },
 
-	//{ 0, GLS_DSTBLEND_ONE | GLS_SRCBLEND_ONE, GL_ADD, 0 },  //
-	{ 0, GLS_DSTBLEND_ONE | GLS_SRCBLEND_ONE, 0, 0 }, // Cowcat no ADD
+	/* Real vertex-array multitexture (2026-08-25, r_vertexLight=0 stall/
+	 * menu-hang investigation): restored to real GL_ADD (Cowcat's own
+	 * "no ADD" patch replaced this with a literal 0, presumably meant to
+	 * make the collapse harmless while it stayed permanently dormant --
+	 * CollapseMultitexture() always returned qfalse at its very first
+	 * line before this fix, since qglActiveTextureARB was always NULL, so
+	 * this table was never actually reached). Now that real multitexture
+	 * is active, a literal 0 here made CollapseMultitexture() SUCCEED
+	 * (produces a real bundle[1] match) but hand back an invalid
+	 * multitextureEnv, crashing GL_TexEnv() the first time any shader
+	 * with 2+ ADD-blended stages (e.g. the menu banner,
+	 * models/mapobjects/banner/q3banner02) drew. Restoring the real
+	 * GL_ADD value here, together with the availability guard just below
+	 * (also un-#if-0'd), makes CollapseMultitexture() correctly REJECT
+	 * this shape instead -- this platform has no GL_EXT_texture_env_add
+	 * (confirmed: amiga_glimp.c's own detection prints "...GL_EXT_texture_
+	 * env_add not found"), so these shaders fall back to their original,
+	 * already-proven per-stage (uncollapsed) rendering, exactly as they
+	 * rendered before real multitexture existed on this platform. */
+	{ 0, GLS_DSTBLEND_ONE | GLS_SRCBLEND_ONE, GL_ADD, 0 },
 
-	//{ GLS_DSTBLEND_ONE | GLS_SRCBLEND_ONE, GLS_DSTBLEND_ONE | GLS_SRCBLEND_ONE, GL_ADD, GLS_DSTBLEND_ONE | GLS_SRCBLEND_ONE }, //
-	{ GLS_DSTBLEND_ONE | GLS_SRCBLEND_ONE, GLS_DSTBLEND_ONE | GLS_SRCBLEND_ONE, 0, GLS_DSTBLEND_ONE | GLS_SRCBLEND_ONE }, // Cowcat no ADD
+	{ GLS_DSTBLEND_ONE | GLS_SRCBLEND_ONE, GLS_DSTBLEND_ONE | GLS_SRCBLEND_ONE, GL_ADD, GLS_DSTBLEND_ONE | GLS_SRCBLEND_ONE },
 
 #if 0
 	{ 0, GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA | GLS_SRCBLEND_SRC_ALPHA, GL_DECAL, 0 },
@@ -2172,12 +2189,13 @@ static qboolean CollapseMultitexture( void )
 		return qfalse;
 	}
 
-	#if 0 // Cowcat no ADD
+	/* Real vertex-array multitexture (2026-08-25): restored -- see the
+	 * collapse[] table's own comment above for why this guard must be
+	 * real again now that CollapseMultitexture() can actually run. */
 	// GL_ADD is a separate extension
 	if ( collapse[i].multitextureEnv == GL_ADD && !glConfig.textureEnvAddAvailable ) {
 		return qfalse;
 	}
-	#endif
 
 	// make sure waveforms have identical parameters
 	if ( ( stages[0].rgbGen != stages[1].rgbGen ) || ( stages[0].alphaGen != stages[1].alphaGen ) )
@@ -2185,13 +2203,13 @@ static qboolean CollapseMultitexture( void )
 		return qfalse;
 	}
 
-	#if 0 // Cowcat no ADD
+	/* Real vertex-array multitexture (2026-08-25): restored alongside the
+	 * guard above -- same reasoning. */
 	// an add collapse can only have identity colors
 	if ( collapse[i].multitextureEnv == GL_ADD && stages[0].rgbGen != CGEN_IDENTITY )
 	{
 		return qfalse;
 	}
-	#endif
 
 	if ( stages[0].rgbGen == CGEN_WAVEFORM )
 	{
