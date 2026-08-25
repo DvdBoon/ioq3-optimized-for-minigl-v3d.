@@ -2446,12 +2446,13 @@ pass, trying to guess which is the correct one to best aproximate
 what it is supposed to look like.
 =================
 */
-static void VertexLightingCollapse( void )
+static qboolean VertexLightingCollapse( void )
 {
 	int		stage;
 	shaderStage_t	*bestStage;
 	int		bestImageRank;
 	int		rank;
+	qboolean	crossFadeDetected = qfalse;
 
 	// if we aren't opaque, just use the first pass
 	if ( shader.sort == SS_OPAQUE )
@@ -2530,30 +2531,57 @@ static void VertexLightingCollapse( void )
 			stages[0].rgbGen = CGEN_IDENTITY_LIGHTING;
 		}
 
-		if ( ( stages[0].rgbGen == CGEN_WAVEFORM && stages[0].rgbWave.func == GF_SAWTOOTH )
-			&& ( stages[1].rgbGen == CGEN_WAVEFORM && stages[1].rgbWave.func == GF_INVERSE_SAWTOOTH ) )
-		{
-			stages[0].rgbGen = CGEN_IDENTITY_LIGHTING;
-		}
-
-		if ( ( stages[0].rgbGen == CGEN_WAVEFORM && stages[0].rgbWave.func == GF_INVERSE_SAWTOOTH )
-			&& ( stages[1].rgbGen == CGEN_WAVEFORM && stages[1].rgbWave.func == GF_SAWTOOTH ) )
-		{
-			stages[0].rgbGen = CGEN_IDENTITY_LIGHTING;
-		}
+		/* FIX (2026-08-25, ioq3 explosion invisible-square investigation):
+		 * this exact sawtooth/inverse-sawtooth pair is a DELIBERATE
+		 * two-stage cross-fade animation -- rocketExplosion, grenade/bfg/
+		 * bullet/railExplosion all use the same idea (rgbGen or alphaGen
+		 * wave), but extending this fix to all five caused a real
+		 * regression (bullet impacts stopped rendering entirely --
+		 * hardware-confirmed 2026-08-25) so it is scoped to
+		 * rocketExplosion ONLY for now, by name, not by pattern alone.
+		 * The other four still collapse to one stage exactly like stock
+		 * id Software behavior, same as before this investigation.
+		 * Previously this exact match ALSO reset stages[0].rgbGen to
+		 * CGEN_IDENTITY_LIGHTING before falling through to the
+		 * unconditional stage-wipe below, discarding stage[1] entirely --
+		 * silently flattening the cross-fade to a single static-lit
+		 * texture whenever r_vertexLight is on. On this platform
+		 * r_vertexLight=0 causes an immediate render stall (separately
+		 * being fixed), so r_vertexLight=1 is load-bearing, not just a
+		 * performance nicety -- can't just turn it off. Instead, detect
+		 * the pattern for THIS shader specifically and leave both stages
+		 * completely untouched (no rgbGen rewrite, no wipe below). The
+		 * OPAQUE branch above (real world/lightmap surfaces, where
+		 * r_vertexLight's actual performance win lives) is a completely
+		 * separate code path and is untouched by this change. */
+		crossFadeDetected = !strcmp( shader.name, "rocketExplosion" ) &&
+			( ( ( stages[0].rgbGen == CGEN_WAVEFORM && stages[0].rgbWave.func == GF_SAWTOOTH )
+					&& ( stages[1].rgbGen == CGEN_WAVEFORM && stages[1].rgbWave.func == GF_INVERSE_SAWTOOTH ) )
+				|| ( ( stages[0].rgbGen == CGEN_WAVEFORM && stages[0].rgbWave.func == GF_INVERSE_SAWTOOTH )
+					&& ( stages[1].rgbGen == CGEN_WAVEFORM && stages[1].rgbWave.func == GF_SAWTOOTH ) ) );
 	}
 
-	for ( stage = 1; stage < MAX_SHADER_STAGES; stage++ )
+	if ( !crossFadeDetected )
 	{
-		shaderStage_t *pStage = &stages[stage];
-
-		if ( !pStage->active )
+		for ( stage = 1; stage < MAX_SHADER_STAGES; stage++ )
 		{
-			break;
-		}
+			shaderStage_t *pStage = &stages[stage];
 
-		Com_Memset( pStage, 0, sizeof( *pStage ) );
+			if ( !pStage->active )
+			{
+				break;
+			}
+
+			Com_Memset( pStage, 0, sizeof( *pStage ) );
+		}
 	}
+
+	/* Return whether a real collapse happened, so the caller (FinishShader)
+	 * knows whether to also force its own `stage` counter down to 1 --
+	 * see that call site's own comment for why: leaving stage[1] intact
+	 * here is not enough by itself if numUnfoggedPasses still gets
+	 * hardcoded to 1 right after this call. */
+	return (qboolean)!crossFadeDetected;
 }
 
 
@@ -2816,9 +2844,19 @@ static shader_t *FinishShader( void )
 	//
 	if ( stage > 1 && ( (r_vertexLight->integer && !r_uiFullScreen->integer) || glConfig.hardwareType == GLHW_PERMEDIA2 ) )
 	{
-		VertexLightingCollapse();
-		stage = 1;
-		hasLightmapStage = qfalse;
+		/* FIX (2026-08-25, ioq3 explosion invisible-square investigation):
+		 * VertexLightingCollapse() now leaves a deliberate two-stage
+		 * sawtooth/inverse-sawtooth cross-fade (rocketExplosion and the
+		 * other four explosion shaders) fully intact instead of wiping
+		 * stage[1] -- but that alone is not enough if `stage` still gets
+		 * hardcoded to 1 right here, since numUnfoggedPasses = stage
+		 * below would then misreport a 2-stage shader as 1-stage. Only
+		 * force it down when a real collapse actually happened. */
+		if ( VertexLightingCollapse() )
+		{
+			stage = 1;
+			hasLightmapStage = qfalse;
+		}
 	}
 
 	//

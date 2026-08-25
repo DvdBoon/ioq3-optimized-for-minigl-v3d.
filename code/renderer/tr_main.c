@@ -547,43 +547,6 @@ static void R_SetFarClip( void )
 
 		tr.viewParms.zFar = mglv3d_paddedZFar;
 	}
-
-	/* DIAGNOSTIC (2026-08-23), unconditional but effectively a no-op in
-	 * the real release build: mglv3d_log() is MiniGLV3D's own logger --
-	 * the release build links mglv3d_log_noop.c (does nothing), the
-	 * zclipdiag test build links mglv3d_log_ioq3.c (writes real output
-	 * to Work:PistormQ3/mglv3d_debug.log, the SAME file the ZCLIP probe
-	 * in draw.c already writes to). zFar itself is a plain scalar,
-	 * independent of camera orientation/position -- unlike the ZCLIP
-	 * probe's z_s/w_s/device_z numbers, comparing this raw value
-	 * directly across builds tells unambiguously whether a leaf/node
-	 * bounds fix (tr_bsp.c) actually changed the computed far clip
-	 * distance, instead of inferring it from position-dependent numbers
-	 * captured at two not-quite-identical player spots. Capped at 500
-	 * lines so it can't run away. */
-	{
-		static long zfar_diag_count = 0;
-
-		if ( zfar_diag_count < 500 )
-		{
-			extern void mglv3d_log( const char *msg );
-			char zfar_diag_line[96];
-
-			/* ADDED (2026-08-24): player position alongside zFar --
-			 * previous version logged the scalar alone, which left no way
-			 * to tell WHICH real-world location (courtyard vs gate, etc.)
-			 * a given zFar value came from without guessing from value
-			 * clustering. tr.viewParms.or.origin is the real camera/view
-			 * origin for this frame. */
-			sprintf( zfar_diag_line, "ZFAR %.3f org=(%.1f,%.1f,%.1f)\n",
-			         (double)tr.viewParms.zFar,
-			         (double)tr.viewParms.or.origin[0],
-			         (double)tr.viewParms.or.origin[1],
-			         (double)tr.viewParms.or.origin[2] );
-			mglv3d_log( zfar_diag_line );
-			zfar_diag_count++;
-		}
-	}
 }
 
 /*
@@ -1560,6 +1523,38 @@ void R_AddEntitySurfaces (void)
 				}
 
 				shader = R_GetShaderByHandle( ent->e.customShader );
+
+				/* DIAGNOSTIC (2026-08-25, ioq3 explosion invisible-square
+				 * investigation): same template as tr_mesh.c's MD3 shader
+				 * diagnostic (task #98) -- shader->numUnfoggedPasses and
+				 * each real stage's stateBits, logged once. Scoped to
+				 * rocketExplosion specifically since every RT_SPRITE draw
+				 * (blood, talk balloons, etc) goes through this same line. */
+				if ( shader && !strcmp( shader->name, "rocketExplosion" ) )
+				{
+					static qboolean s_mgl_diag_sprite_shader_logged = qfalse;
+					if ( !s_mgl_diag_sprite_shader_logged )
+					{
+						extern void mglv3d_log(const char *msg);
+						char lbuf[256];
+						int si;
+						s_mgl_diag_sprite_shader_logged = qtrue;
+						sprintf(lbuf, "DIAG SPRITE shader: shader=%s passes=%d\n",
+							shader->name, shader->numUnfoggedPasses);
+						mglv3d_log(lbuf);
+						for ( si = 0; si < shader->numUnfoggedPasses; si++ )
+						{
+							unsigned long sb = shader->stages[si]->stateBits;
+							sprintf(lbuf, "  DIAG SPRITE shader stage[%d]: stateBits=0x%08lx blends=%d srcbits=0x%lx dstbits=0x%lx bundle0img0=%s bundle1img0=%s\n",
+								si, sb, (sb & (GLS_SRCBLEND_BITS|GLS_DSTBLEND_BITS)) ? 1 : 0,
+								(unsigned long)(sb & GLS_SRCBLEND_BITS), (unsigned long)(sb & GLS_DSTBLEND_BITS),
+								shader->stages[si]->bundle[0].image[0] ? shader->stages[si]->bundle[0].image[0]->imgName : "(null)",
+								shader->stages[si]->bundle[1].image[0] ? shader->stages[si]->bundle[1].image[0]->imgName : "(null)");
+							mglv3d_log(lbuf);
+						}
+					}
+				}
+
 				R_AddDrawSurf( &entitySurface, shader, R_SpriteFogNum( ent ), 0 );
 				break;
 
