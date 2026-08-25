@@ -165,7 +165,7 @@ MINIGL_DEMOS="mglv3d_build_version_noop mglv3d_log_ioq3"
 MAINFILES="$BOTLIB $CLIENT $JPEG $ZLIB $QCOMMON $RENDERER $SERVER $AMIGA $SHARED $MINIGL_SRC $MINIGL_HW $MINIGL_DEMOS"
 MAINOBJS=""; for f in $MAINFILES; do MAINOBJS="$MAINOBJS $OUT/$f.o"; done
 
-QUAKE3_BUILD_VERSION=128  # must match QUAKE3_BUILD_VERSION in code/amiga/amiga_glimp.c -- adds the 6th swblend-family shader (src=DSTCOLOR, dst=SRCALPHA), real logging kept active pending hardware confirmation
+QUAKE3_BUILD_VERSION=129  # must match QUAKE3_BUILD_VERSION in code/amiga/amiga_glimp.c -- adds the 7th and 8th swblend-family shaders (ONE/INVSRCALPHA, INVSRCALPHA/SRCALPHA), real logging kept active pending hardware confirmation
 echo "=== LINK: quake3-68k-v${QUAKE3_BUILD_VERSION} (main only, real logging) ==="
 $GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$BUILDOUT/quake3-68k-v${QUAKE3_BUILD_VERSION}" \
   $MAINOBJS -L"$LIBM020" -lm881 -lm -lc -lnet -lamiga
