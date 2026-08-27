@@ -2082,7 +2082,24 @@ void NET_Sleep(int msec)
 		 * usleep() (clib2, unrelated to bsdsocket) instead of hammering
 		 * a syscall that can never succeed here -- amiga_main.c's own
 		 * Sys_Sleep is #if 0'd out ("not used now"), not actually
-		 * compiled, so can't be called from here. */
+		 * compiled, so can't be called from here.
+		 *
+		 * REAL BUG FIX (2026-08-27, "connecting to localhost" long wait
+		 * specifically without bsdsocket.library present): unlike
+		 * WaitSelect() with a real socket, which can return early on
+		 * genuine activity, this usleep() always blocks for the FULL
+		 * msec regardless of whether there's already real work waiting
+		 * -- every frame of a local/loopback-only connect or game (see
+		 * NET_LoopbackPending's own comment) pays the entire nominal
+		 * frame budget even when a loopback packet is sitting in memory
+		 * ready to process instantly. Check first and skip the sleep
+		 * entirely when there's pending loopback data, so a local game
+		 * runs at full speed with zero dependency on bsdsocket.library
+		 * being present at all -- matching real singleplayer/bot-only
+		 * multiplayer's actual requirements. */
+		if (NET_LoopbackPending())
+			return;
+
 		usleep(1000 * msec);
 		return;
 	}

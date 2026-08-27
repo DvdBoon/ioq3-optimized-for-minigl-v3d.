@@ -476,6 +476,29 @@ typedef struct {
 
 loopback_t loopbacks[2];
 
+/* REAL BUG FIX (2026-08-27, "connecting to localhost" long wait, bsdsocket-
+ * dependent): net_ip.c's NET_Sleep has an AmigaOS fallback for when there's
+ * no real socket to WaitSelect() on (bsdsocket.library absent, or simply
+ * never needed for a local-only game) -- it does a plain, unconditional
+ * usleep() for the FULL requested frame-pacing duration, since there's
+ * nothing to wait on that could wake it early. With a real socket present,
+ * WaitSelect() can return early on genuine socket activity; without one,
+ * every single frame pays the entire nominal frame budget with zero early-
+ * wakeup, even when a loopback packet (singleplayer/bot-multiplayer's
+ * entire connect and gameplay traffic -- see CL_MapLoading's NA_LOOPBACK
+ * fix) is already sitting in memory, ready to process instantly. Over the
+ * several real frames a connect sequence needs, this adds up to exactly
+ * the "fast with bsdsocket, waits without it" symptom reported directly.
+ * This lets NET_Sleep check for pending loopback data first and skip the
+ * blind full-duration sleep when there's real work waiting -- local/
+ * bot-only play should never depend on bsdsocket.library being present at
+ * all, on principle, not just for this one connect sequence. */
+qboolean NET_LoopbackPending (void)
+{
+	return (loopbacks[NS_CLIENT].send != loopbacks[NS_CLIENT].get) ||
+	       (loopbacks[NS_SERVER].send != loopbacks[NS_SERVER].get);
+}
+
 qboolean NET_GetLoopPacket (netsrc_t sock, netadr_t *net_from, msg_t *net_message)
 {
 	int		i;

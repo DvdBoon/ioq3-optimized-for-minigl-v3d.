@@ -1295,8 +1295,31 @@ void CL_MapLoading( void )
 		Key_SetCatcher( 0 );
 		SCR_UpdateScreen();
 		clc.connectTime = -RETRANSMIT_TIMEOUT;
-		NET_StringToAdr( clc.servername, &clc.serverAddress, NA_UNSPEC);
-		// we don't need a challenge on the localhost
+
+		/* REAL BUG FIX (2026-08-27, "connecting to localhost" long wait):
+		 * this used to call NET_StringToAdr("localhost", ...), which
+		 * resolves through the real DNS/socket-style resolver and
+		 * produces a genuine NA_IP address (127.0.0.1) -- routing every
+		 * local singleplayer/bot-multiplayer connect through the real
+		 * bsdsocket.library network stack (NET_SendPacket's non-loopback
+		 * path), subject to real packet loss/latency and
+		 * CL_CheckForResend's full RETRANSMIT_TIMEOUT (3000ms) retry
+		 * gating on every dropped step of the challenge/connect
+		 * handshake. The comment directly below this ("we don't need a
+		 * challenge on the localhost") already stated the intent, but
+		 * nothing ever implemented it. A local server connect should use
+		 * the in-memory loopback queues (NET_SendLoopPacket/
+		 * NET_GetLoopPacket, pumped every frame by Com_EventLoop) instead
+		 * -- zero real network I/O, no bsdsocket.library dependency, no
+		 * real round-trip latency, matching singleplayer/bot-only
+		 * multiplayer's actual requirements (no other real players are
+		 * ever involved). Setting the address type directly is
+		 * sufficient: NET_SendPacket already special-cases
+		 * to.type==NA_LOOPBACK ahead of any real socket call, and
+		 * NET_SendLoopPacket ignores the address's ip/port fields
+		 * entirely (routes purely by which side is sending). */
+		Com_Memset( &clc.serverAddress, 0, sizeof( clc.serverAddress ) );
+		clc.serverAddress.type = NA_LOOPBACK;
 
 		CL_CheckForResend();
 	}
