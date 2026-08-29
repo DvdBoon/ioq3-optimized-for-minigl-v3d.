@@ -246,7 +246,6 @@ static void SV_Map_f( void )
 
 	else
 		Cvar_Set( "sv_cheats", "0" );
-
 }
 
 /*

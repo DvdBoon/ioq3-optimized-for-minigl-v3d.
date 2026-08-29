@@ -484,7 +484,7 @@ void SV_SpawnServer( char *server, qboolean killBots )
 	// clear collision map data
 	CM_ClearMap();
 
-	// init client structures and svs.numSnapshotEntities 
+	// init client structures and svs.numSnapshotEntities
 	if ( !Cvar_VariableValue("sv_running") )
 	{
 		SV_Startup();
@@ -537,6 +537,7 @@ void SV_SpawnServer( char *server, qboolean killBots )
 
 	// get a new checksum feed and restart the file system
 	sv.checksumFeed = ( ((unsigned int)rand() << 16) ^ (unsigned int)rand() ) ^ Com_Milliseconds();
+
 	FS_Restart( sv.checksumFeed );
 
 	CM_LoadMap( va("maps/%s.bsp", server), qfalse, &checksum );
@@ -570,6 +571,7 @@ void SV_SpawnServer( char *server, qboolean killBots )
 	for (i = 0;i < 3; i++)
 	{
 		VM_Call (gvm, GAME_RUN_FRAME, sv.time);
+
 		SV_BotFrame (sv.time);
 		sv.time += 100;
 		svs.time += 100;
@@ -701,7 +703,7 @@ void SV_SpawnServer( char *server, qboolean killBots )
 	if(com_dedicated->integer)
 		CL_StartHunkUsers( qtrue );
 #endif
-	
+
 	Com_Printf ("-----------------------------------\n");
 }
 

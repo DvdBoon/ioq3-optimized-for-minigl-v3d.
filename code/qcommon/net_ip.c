@@ -415,7 +415,12 @@ static qboolean Sys_StringToSockaddr(const char *s, struct sockaddr *sadr, int s
 	struct addrinfo hints, *res = NULL, *search = NULL;
 	struct addrinfo *hintsp;
 	int 		retval;
-	
+
+#ifdef AMIGAOS
+	if ( SocketBase == NULL )
+		return qfalse;
+#endif
+
 	memset(sadr, '\0', sizeof(*sadr));
 	memset(&hints, '\0', sizeof(hints));
 
@@ -1066,6 +1071,28 @@ SOCKET NET_IPSocket( char *net_interface, int port, int *err )
 
 	*err = 0;
 
+	/* FIX (2026-08-28, bsdsocket-not-installed blank-screen investigation):
+	 * every call below this point dispatches through SocketBase (the
+	 * <proto/bsdsocket.h> inline stubs, amiga_main.c's own global) with
+	 * zero NULL-checking -- previously masked entirely by -lnet's clib2
+	 * constructor, which hard-failed the whole program before main() ever
+	 * ran whenever bsdsocket.library couldn't be opened, so this path was
+	 * never actually exercised with a genuinely NULL SocketBase. Now that
+	 * -lnet is gone (see the main link command's own comment) and
+	 * amiga_main.c's own OpenLibrary can legitimately leave SocketBase
+	 * NULL, calling through it here would dispatch through a NULL library
+	 * base register -- undefined behavior on m68k, consistent with the
+	 * blank-screen/no-cinematic hang actually observed. Fail cleanly
+	 * instead: local/bot-only play (the whole point of not requiring
+	 * bsdsocket.library at all) never needs a real socket. */
+#ifdef AMIGAOS
+	if ( SocketBase == NULL )
+	{
+		*err = 0;
+		return INVALID_SOCKET;
+	}
+#endif
+
 	if( net_interface )
 	{
 		Com_Printf( "Opening IP socket: %s:%i\n", net_interface, port );
@@ -1622,8 +1649,19 @@ static void NET_GetLocalAddress( void )
 	char			hostname[256];
 	struct addrinfo		hint;
 	struct addrinfo 	*res = NULL;
-	
+
 	numIP = 0;
+
+	/* FIX (2026-08-28, bsdsocket-not-installed blank-screen investigation):
+	 * gethostname() dispatches through SocketBase same as everything else
+	 * in this file -- see NET_IPSocket's own comment on this same class of
+	 * gap. Called before NET_IPSocket ever runs (NET_OpenIP calls this
+	 * first), so guarding NET_IPSocket alone isn't enough -- this would
+	 * still crash first. */
+#ifdef AMIGAOS
+	if ( SocketBase == NULL )
+		return;
+#endif
 
 	if(gethostname( hostname, 256 ) == SOCKET_ERROR)
 		return;
@@ -2153,6 +2191,31 @@ Support functions for AmigaOS
 */
 
 #if defined(AMIGAOS)
+
+/* FIX (2026-08-27, bsdsocket-not-installed hard-crash investigation):
+ * inet_ntoa was the ONE remaining bsdsocket-adjacent function this file
+ * didn't already reimplement locally (unlike getaddrinfo/freeaddrinfo/
+ * getnameinfo/gai_strerror just below, all reimplemented here for the
+ * same reason) -- pulled in via -lnet, clib2's separate "libnet" object
+ * set. That set also bundles a startup CONSTRUCTOR (socket_init_exit.c)
+ * that unconditionally calls OpenLibrary("bsdsocket.library",3) before
+ * main() ever runs and hard-fails (shows a blocking error, refuses to
+ * start) if it can't -- completely independent of this file's own
+ * SocketBase handling (amiga_main.c), which already tolerates a missing
+ * bsdsocket.library gracefully for local/bot-only play. inet_ntoa itself
+ * is pure string formatting (4 address bytes -> "a.b.c.d"), no actual
+ * socket I/O -- trivial to reimplement, and doing so lets -lnet be
+ * dropped from the link entirely, removing the hard startup dependency
+ * on bsdsocket.library being present at all. Matches the standard
+ * behavior exactly: returns a pointer to a static buffer, overwritten on
+ * the next call -- same non-reentrant contract the real function has. */
+char *inet_ntoa(struct in_addr in)
+{
+	static char buf[16];
+	unsigned char *b = (unsigned char *)&in.s_addr;
+	sprintf(buf, "%d.%d.%d.%d", b[0], b[1], b[2], b[3]);
+	return buf;
+}
 
 char * gai_strerror(int retval)
 {

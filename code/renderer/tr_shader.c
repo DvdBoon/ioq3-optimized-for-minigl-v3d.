@@ -2571,12 +2571,39 @@ static qboolean VertexLightingCollapse( void )
 		 * completely untouched (no rgbGen rewrite, no wipe below). The
 		 * OPAQUE branch above (real world/lightmap surfaces, where
 		 * r_vertexLight's actual performance win lives) is a completely
-		 * separate code path and is untouched by this change. */
-		crossFadeDetected = !strcmp( shader.name, "rocketExplosion" ) &&
-			( ( ( stages[0].rgbGen == CGEN_WAVEFORM && stages[0].rgbWave.func == GF_SAWTOOTH )
-					&& ( stages[1].rgbGen == CGEN_WAVEFORM && stages[1].rgbWave.func == GF_INVERSE_SAWTOOTH ) )
-				|| ( ( stages[0].rgbGen == CGEN_WAVEFORM && stages[0].rgbWave.func == GF_INVERSE_SAWTOOTH )
-					&& ( stages[1].rgbGen == CGEN_WAVEFORM && stages[1].rgbWave.func == GF_SAWTOOTH ) ) );
+		 * separate code path and is untouched by this change.
+		 *
+		 * REGRESSION FIX (2026-08-27, flame/torch flicker under
+		 * r_vertexLight=1): sawtoothPatternMatched is the SAME pattern
+		 * check, independent of shader name -- flame/torch shaders
+		 * legitimately use this exact sawtooth/inverse-sawtooth two-stage
+		 * technique too (that's how a flickering-flame animation is
+		 * normally authored), but they are NOT rocketExplosion. Scoping
+		 * the old rgbGen flatten to crossFadeDetected only meant any OTHER
+		 * shader matching this pattern kept stage[0]'s original
+		 * CGEN_WAVEFORM/sawtooth rgbGen after the wipe below removed
+		 * stage[1] -- so the single surviving stage now visibly pulses
+		 * brightness every frame instead of rendering at the flat,
+		 * constant CGEN_IDENTITY_LIGHTING stock id Software behavior
+		 * always used outside of rocketExplosion's own preserved
+		 * cross-fade. Flattening here, for the general (non-
+		 * rocketExplosion) case only, restores the original stock
+		 * behavior for every other cross-fade shader while leaving
+		 * rocketExplosion's own preserved-cross-fade path untouched. */
+		{
+			qboolean sawtoothPatternMatched =
+				( ( stages[0].rgbGen == CGEN_WAVEFORM && stages[0].rgbWave.func == GF_SAWTOOTH )
+						&& ( stages[1].rgbGen == CGEN_WAVEFORM && stages[1].rgbWave.func == GF_INVERSE_SAWTOOTH ) )
+					|| ( ( stages[0].rgbGen == CGEN_WAVEFORM && stages[0].rgbWave.func == GF_INVERSE_SAWTOOTH )
+						&& ( stages[1].rgbGen == CGEN_WAVEFORM && stages[1].rgbWave.func == GF_SAWTOOTH ) );
+
+			crossFadeDetected = sawtoothPatternMatched && !strcmp( shader.name, "rocketExplosion" );
+
+			if ( sawtoothPatternMatched && !crossFadeDetected )
+			{
+				stages[0].rgbGen = CGEN_IDENTITY_LIGHTING;
+			}
+		}
 	}
 
 	if ( !crossFadeDetected )

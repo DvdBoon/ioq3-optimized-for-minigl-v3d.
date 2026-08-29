@@ -328,6 +328,15 @@ int main(int argc, char **argv)
 	
 	if(SocketBase == NULL)
 	{
+		/* REVERTED (2026-08-29): the FindName/Forbid/Permit pre-check
+		 * (added to avoid triggering a cold bsdsocket.library bring-up,
+		 * once suspected as the cause of the "connecting to localhost"
+		 * wait) is no longer needed -- the real cause was an unrelated
+		 * AAS reachability struct-alignment bug (aasfile.h's aas_reachability_t
+		 * padding field checked __M68K__, which this GCC never defines,
+		 * only __m68k__), now fixed. Plain OpenLibrary() already returns
+		 * NULL correctly when bsdsocket.library genuinely isn't present,
+		 * so the extra list-search complexity was solving a non-problem. */
 		SocketBase = OpenLibrary("bsdsocket.library",0L);
 
 		/* FIX (2026-08-23, flooding "select() syscall failed" warnings):
@@ -365,7 +374,7 @@ int main(int argc, char **argv)
 	//Sys_CreateConsole();
 
 	Sys_Milliseconds();
-	
+
 	// merge the command line, this is kinda silly
 	for (len = 1, i = 1; i < argc; i++)
 		len += strlen(argv[i]) + 1;
@@ -388,7 +397,7 @@ int main(int argc, char **argv)
 
 	NET_Init();
 
-	while( 1 ) 
+	while( 1 )
 	{
 		// make sure mouse and joystick are only called once a frame
 		//IN_Frame(); // now called in common.c - Com_Frame

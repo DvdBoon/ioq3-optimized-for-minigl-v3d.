@@ -1241,10 +1241,13 @@ void AAS_InitRouting(void)
 	AAS_InitAreaContentsTravelFlags();
 	//initialize the routing update fields
 	AAS_InitRoutingUpdate();
+
 	//create reversed reachability links used by the routing update algorithm
 	AAS_CreateReversedReachability();
+
 	//initialize the cluster cache
 	AAS_InitClusterAreaCache();
+
 	//initialize portal cache
 	AAS_InitPortalCache();
 	//initialize the area travel times

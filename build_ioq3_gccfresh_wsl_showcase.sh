@@ -242,8 +242,8 @@ done
 echo "=== MiniGLV3D backend/hw (v3d_debug.c, -DDEBUG) ==="
 $GCC $MGLBASE -DDEBUG -c v3d_debug.c -o "$OUT/v3d_debug.o"
 cd /mnt/d/v3d_driver/MiniGLV3D/demos
-echo "=== MiniGLV3D demos (mglv3d_log_noop.c) ==="
-$GCC $MGLBASE -c mglv3d_log_noop.c -o "$OUT/mglv3d_log_noop.o"
+echo "=== MiniGLV3D demos (mglv3d_log_ioq3.c) ==="
+$GCC $MGLBASE -c mglv3d_log_ioq3.c -o "$OUT/mglv3d_log_ioq3.o"
 echo "=== MiniGLV3D demos (mglv3d_build_version_noop.c) ==="
 $GCC $MGLBASE -c mglv3d_build_version_noop.c -o "$OUT/mglv3d_build_version_noop.o"
 
@@ -275,15 +275,28 @@ MINIGL_SRC="aclip context draw fog glu hclip init matrix others texture vertexar
 vertexbuffer_min vertexelements viewport"
 MINIGL_HW="v3d_assembler v3d_clbuf v3d_commands v3d_context v3d_debug v3d_device v3d_frame \
 v3d_hw v3d_mem_allocvec v3d_submit v3d_submit_timeout v3d_texture"
-MINIGL_DEMOS="mglv3d_build_version_noop mglv3d_log_noop"
+MINIGL_DEMOS="mglv3d_build_version_noop mglv3d_log_ioq3"
 
 MAINFILES="$BOTLIB $CLIENT $JPEG $ZLIB $QCOMMON $RENDERER $SERVER $AMIGA $SHARED $MINIGL_SRC $MINIGL_HW $MINIGL_DEMOS"
 MAINOBJS=""; for f in $MAINFILES; do MAINOBJS="$MAINOBJS $OUT/$f.o"; done
 
-QUAKE3_BUILD_VERSION=131  # must match QUAKE3_BUILD_VERSION in code/amiga/amiga_glimp.c
+QUAKE3_BUILD_VERSION=173  # must match QUAKE3_BUILD_VERSION in code/amiga/amiga_glimp.c
 echo "=== LINK 1/4: quake3-68k-v${QUAKE3_BUILD_VERSION} (main) ==="
+# FIX (2026-08-27, bsdsocket-not-installed hard-crash investigation): -lnet
+# (clib2's separate "libnet" object set) pulled in a startup CONSTRUCTOR
+# (socket_init_exit.c) that unconditionally calls OpenLibrary("bsdsocket.
+# library",3) before main() ever runs and hard-fails (blocking error,
+# refuses to start) if that fails -- completely independent of this game's
+# own graceful SocketBase handling (amiga_main.c/net_ip.c), which already
+# tolerates a missing bsdsocket.library for local/bot-only play. Verified
+# nothing in this codebase actually needs anything from -lnet: net_ip.c's
+# own bsdsocket calls dispatch through <proto/bsdsocket.h> using this
+# game's own SocketBase, and it already locally reimplements getaddrinfo/
+# freeaddrinfo/getnameinfo/gai_strerror -- inet_ntoa was the one remaining
+# function actually pulled from -lnet, now also reimplemented locally
+# (net_ip.c) since it's pure string formatting with no real socket I/O.
 $GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$BUILDOUT/quake3-68k-v${QUAKE3_BUILD_VERSION}" \
-  $MAINOBJS -L"$LIBM020" -lm881 -lm -lc -lnet -lamiga
+  $MAINOBJS -L"$LIBM020" -lm881 -lm -lc -lamiga
 echo "LINK exit=$? -- output: $BUILDOUT/quake3-68k-v${QUAKE3_BUILD_VERSION}"
 
 CGFILES="cg_main cg_consolecmds cg_draw cg_drawtools cg_effects cg_ents \
@@ -319,7 +332,7 @@ ui_rankings ui_spreset ui_rankstatus ui_signup ui_syscalls q_math \
 q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 q_shared7 q_shared8 \
 bg_misc amiga_ui dll dllimport dllstartup"
 UIOBJS=""; for f in $UIFILES; do UIOBJS="$UIOBJS $UIOUT/$f.o"; done
-UI_BUILD_VERSION=131
+UI_BUILD_VERSION=173
 echo "=== LINK 4/4: ui68k-v${UI_BUILD_VERSION}.dll ==="
 $GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$BUILDOUT/ui68k-v${UI_BUILD_VERSION}.dll" $UIOBJS -L"$LIBM020" -lm881 -lm -lamiga
 echo "LINK exit=$? -- output: $BUILDOUT/ui68k-v${UI_BUILD_VERSION}.dll (rename to ui68k.dll when deploying)"
