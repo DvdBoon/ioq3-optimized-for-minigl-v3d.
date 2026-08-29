@@ -84,12 +84,28 @@ done
 cd "$ROOT/code/botlib"
 for f in be_aas_bspq3 be_aas_cluster be_aas_debug be_aas_entity be_aas_file \
          be_aas_main be_aas_move be_aas_optimize be_aas_reach be_aas_route \
-         be_aas_routealt be_aas_sample be_ai_char be_ai_chat be_ai_gen \
+         be_aas_routealt be_aas_sample be_ai_chat be_ai_gen \
          be_ai_goal be_ai_move be_ai_weap be_ai_weight be_ea be_interface \
          l_crc l_libvar l_log l_memory l_precomp l_script l_struct; do
-  echo "=== botlib ($f.c) [fresh GCC6.5, -O2+inline, unsplit be_ai_char.c] ==="
+  echo "=== botlib ($f.c) [fresh GCC6.5, -O2+inline] ==="
   $GCC $CFLAGS -c "$f.c" -o "$OUT/$f.o"
 done
+
+# PINNED (2026-08-29, bots-not-spawning investigation): be_ai_char.c
+# hardware-confirmed to need -O0 specifically on this toolchain/source
+# state -- real bisection (O0/O2/O3 variants of this one file, rest of
+# the build unchanged at -O2+finline) showed bots spawn correctly ONLY
+# at -O0. Same real-optimization-bug class this file has hit before
+# (see project_minigl_v3d_ioq3_o3_bots_missing memory for the earlier,
+# separately-confirmed -O3-specific instance on the OLD native
+# toolchain) -- not explained by anything else fixed this session, since
+# the corrupted-state_buf bug never showed a grow event for this
+# specific symptom's own logs.
+O0FLAGS="-std=c99 -O0 -mcpu=68020 -m68881 -mcrt=clib2 \
+-fno-strict-aliasing -fno-builtin-cos -fno-builtin-sin \
+-DAMIGAOS -DNDEBUG -DBOTLIB -DUSE_LOCAL_HEADERS -DDLL -DNO_VM_COMPILED"
+echo "=== botlib (be_ai_char.c) [PINNED -O0, hardware-confirmed needed] ==="
+$GCC $O0FLAGS -c be_ai_char.c -o "$OUT/be_ai_char.o"
 
 cd "$ROOT/code/renderer"
 for f in tr_animation tr_backend tr_bsp tr_cmds tr_curve tr_flares tr_font \
@@ -280,7 +296,7 @@ MINIGL_DEMOS="mglv3d_build_version_noop mglv3d_log_ioq3"
 MAINFILES="$BOTLIB $CLIENT $JPEG $ZLIB $QCOMMON $RENDERER $SERVER $AMIGA $SHARED $MINIGL_SRC $MINIGL_HW $MINIGL_DEMOS"
 MAINOBJS=""; for f in $MAINFILES; do MAINOBJS="$MAINOBJS $OUT/$f.o"; done
 
-QUAKE3_BUILD_VERSION=174  # must match QUAKE3_BUILD_VERSION in code/amiga/amiga_glimp.c
+QUAKE3_BUILD_VERSION=183  # must match QUAKE3_BUILD_VERSION in code/amiga/amiga_glimp.c
 echo "=== LINK 1/4: quake3-68k-v${QUAKE3_BUILD_VERSION} (main) ==="
 # FIX (2026-08-27, bsdsocket-not-installed hard-crash investigation): -lnet
 # (clib2's separate "libnet" object set) pulled in a startup CONSTRUCTOR
@@ -332,7 +348,7 @@ ui_rankings ui_spreset ui_rankstatus ui_signup ui_syscalls q_math \
 q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 q_shared7 q_shared8 \
 bg_misc amiga_ui dll dllimport dllstartup"
 UIOBJS=""; for f in $UIFILES; do UIOBJS="$UIOBJS $UIOUT/$f.o"; done
-UI_BUILD_VERSION=173
+UI_BUILD_VERSION=183
 echo "=== LINK 4/4: ui68k-v${UI_BUILD_VERSION}.dll ==="
 $GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$BUILDOUT/ui68k-v${UI_BUILD_VERSION}.dll" $UIOBJS -L"$LIBM020" -lm881 -lm -lamiga
 echo "LINK exit=$? -- output: $BUILDOUT/ui68k-v${UI_BUILD_VERSION}.dll (rename to ui68k.dll when deploying)"
