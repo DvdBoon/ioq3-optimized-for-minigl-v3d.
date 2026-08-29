@@ -280,7 +280,7 @@ MINIGL_DEMOS="mglv3d_build_version_noop mglv3d_log_ioq3"
 MAINFILES="$BOTLIB $CLIENT $JPEG $ZLIB $QCOMMON $RENDERER $SERVER $AMIGA $SHARED $MINIGL_SRC $MINIGL_HW $MINIGL_DEMOS"
 MAINOBJS=""; for f in $MAINFILES; do MAINOBJS="$MAINOBJS $OUT/$f.o"; done
 
-QUAKE3_BUILD_VERSION=173  # must match QUAKE3_BUILD_VERSION in code/amiga/amiga_glimp.c
+QUAKE3_BUILD_VERSION=174  # must match QUAKE3_BUILD_VERSION in code/amiga/amiga_glimp.c
 echo "=== LINK 1/4: quake3-68k-v${QUAKE3_BUILD_VERSION} (main) ==="
 # FIX (2026-08-27, bsdsocket-not-installed hard-crash investigation): -lnet
 # (clib2's separate "libnet" object set) pulled in a startup CONSTRUCTOR
