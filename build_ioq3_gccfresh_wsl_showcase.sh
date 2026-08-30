@@ -251,7 +251,7 @@ for f in aclip context draw fog glu hclip init matrix others texture \
 done
 cd /mnt/d/v3d_driver/MiniGLV3D/backend/hw
 for f in v3d_assembler v3d_clbuf v3d_commands v3d_context v3d_device v3d_frame v3d_hw \
-         v3d_mem_allocvec v3d_submit v3d_submit_timeout v3d_texture; do
+         v3d_mem_allocvec v3d_submit_timeout v3d_texture; do
   echo "=== MiniGLV3D backend/hw ($f.c) ==="
   $GCC $MGLBASE -c "$f.c" -o "$OUT/$f.o"
 done
@@ -290,13 +290,13 @@ SHARED="q_math q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 q_sha
 MINIGL_SRC="aclip context draw fog glu hclip init matrix others texture vertexarray \
 vertexbuffer_min vertexelements viewport"
 MINIGL_HW="v3d_assembler v3d_clbuf v3d_commands v3d_context v3d_debug v3d_device v3d_frame \
-v3d_hw v3d_mem_allocvec v3d_submit v3d_submit_timeout v3d_texture"
+v3d_hw v3d_mem_allocvec v3d_submit_timeout v3d_texture"
 MINIGL_DEMOS="mglv3d_build_version_noop mglv3d_log_ioq3"
 
 MAINFILES="$BOTLIB $CLIENT $JPEG $ZLIB $QCOMMON $RENDERER $SERVER $AMIGA $SHARED $MINIGL_SRC $MINIGL_HW $MINIGL_DEMOS"
 MAINOBJS=""; for f in $MAINFILES; do MAINOBJS="$MAINOBJS $OUT/$f.o"; done
 
-QUAKE3_BUILD_VERSION=183  # must match QUAKE3_BUILD_VERSION in code/amiga/amiga_glimp.c
+QUAKE3_BUILD_VERSION=198  # must match QUAKE3_BUILD_VERSION in code/amiga/amiga_glimp.c
 echo "=== LINK 1/4: quake3-68k-v${QUAKE3_BUILD_VERSION} (main) ==="
 # FIX (2026-08-27, bsdsocket-not-installed hard-crash investigation): -lnet
 # (clib2's separate "libnet" object set) pulled in a startup CONSTRUCTOR
@@ -348,7 +348,7 @@ ui_rankings ui_spreset ui_rankstatus ui_signup ui_syscalls q_math \
 q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 q_shared7 q_shared8 \
 bg_misc amiga_ui dll dllimport dllstartup"
 UIOBJS=""; for f in $UIFILES; do UIOBJS="$UIOBJS $UIOUT/$f.o"; done
-UI_BUILD_VERSION=183
+UI_BUILD_VERSION=198
 echo "=== LINK 4/4: ui68k-v${UI_BUILD_VERSION}.dll ==="
 $GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$BUILDOUT/ui68k-v${UI_BUILD_VERSION}.dll" $UIOBJS -L"$LIBM020" -lm881 -lm -lamiga
 echo "LINK exit=$? -- output: $BUILDOUT/ui68k-v${UI_BUILD_VERSION}.dll (rename to ui68k.dll when deploying)"

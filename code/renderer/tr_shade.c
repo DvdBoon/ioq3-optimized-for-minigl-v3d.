@@ -1416,8 +1416,19 @@ void RB_StageIteratorGeneric( void )
 	{
 		#if defined(AMIGAOS)
 
-		glEnable(MGL_Z_OFFSET);
-		mglSetZOffset(-0.0009); // -0.0009
+		/* TEST (2026-08-30, real 1600x1200 render-stall investigation):
+		 * MGL_Z_OFFSET/mglSetZOffset (this branch's normal call) is
+		 * confirmed to cause a real hardware stall somewhere in real
+		 * gameplay -- GL_POLYGON_OFFSET_FILL/glPolygonOffset (the OTHER
+		 * entry point, same underlying driver mechanism) is confirmed
+		 * SAFE via a clean bisection. Testing whether routing through
+		 * that path instead, even on AMIGAOS, avoids the stall while
+		 * still getting real depth-offset behavior for whichever shader
+		 * actually needs it. Direct (non-q-prefixed) calls, matching
+		 * this branch's own existing convention -- MiniGLV3D is linked
+		 * statically here, no qgl indirection needed. */
+		glEnable(GL_POLYGON_OFFSET_FILL);
+		glPolygonOffset(r_offsetFactor->value, r_offsetUnits->value);
 
 		#else
 
@@ -1516,8 +1527,9 @@ void RB_StageIteratorGeneric( void )
 	{
 		#if defined(AMIGAOS)
 
-		glDisable(MGL_Z_OFFSET);
-		mglSetZOffset(0);
+		/* TEST (2026-08-30) -- see this function's own enable-side
+		 * comment above for the full reasoning. */
+		glDisable(GL_POLYGON_OFFSET_FILL);
 
 		#else
 
