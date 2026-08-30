@@ -533,19 +533,44 @@ static void R_SetFarClip( void )
 	 * 1341.1, ~0.2 apart -- effectively continuous). Still empirical,
 	 * still only anchored by this session's real test points. */
 	{
+		/* TEST (2026-08-30, on top of the R_AddCulledLeafBounds fix in
+		 * tr_world.c): zero padding, to find out whether the two real
+		 * structural fixes -- SF_FACE/SF_GRID/SF_TRIANGLES/brush-entity
+		 * bounds accuracy (this file's history, "trigger #1") plus
+		 * today's frustum-cull-gated leaf exclusion fix ("trigger #2",
+		 * both named explicitly in
+		 * project_minigl_v3d_ioq3_walls_disappear_distance_investigation)
+		 * -- now cover the undershoot on their own, with no guessed
+		 * margin at all. Old empirical 2-point piecewise fit
+		 * (mglv3d_rawZFar*1.10f below 1219, else 1.9f*mglv3d_rawZFar-975)
+		 * kept here, commented, in case zero padding doesn't hold up on
+		 * hardware -- do not delete until this test result is known. */
 		float mglv3d_rawZFar = (float)sqrt( farthestCornerDistance );
-		float mglv3d_paddedZFar;
 
+		/* REVERTED (2026-08-30): decay-limited zFar was tried here and
+		 * hardware-confirmed rejected -- holding a stable view long
+		 * enough still eventually decayed down to the same raw value and
+		 * walls disappeared anyway, just delayed, which read as worse/
+		 * more confusing behavior ("walls disappear if you wait") than
+		 * the original symptom. Also tried zero padding outright (relying
+		 * solely on the cull-gating/PVS-fold structural fixes) -- real
+		 * remaining gaps found (corridor-end<->courtyard, both directions)
+		 * that neither structural fix covers, and the PVS-fold fix that
+		 * covered ONE of those two directions cost 1-2fps on a 25fps
+		 * target (4-8% relative) for an still-incomplete result, rejected
+		 * as not worth it. Back to the old empirical 2-point piecewise
+		 * padding (see this block's header comment) as the known-safe
+		 * baseline on top of the structural fixes that ARE keeping
+		 * (cull-gating at every tree level, kept in tr_world.c). */
 		if ( mglv3d_rawZFar < 1219.0f )
 		{
-			mglv3d_paddedZFar = mglv3d_rawZFar * 1.10f;
+			tr.viewParms.zFar = mglv3d_rawZFar * 1.10f;
 		}
 		else
 		{
-			mglv3d_paddedZFar = 1.9f * mglv3d_rawZFar - 975.0f;
+			tr.viewParms.zFar = 1.9f * mglv3d_rawZFar - 975.0f;
 		}
 
-		tr.viewParms.zFar = mglv3d_paddedZFar;
 	}
 }
 

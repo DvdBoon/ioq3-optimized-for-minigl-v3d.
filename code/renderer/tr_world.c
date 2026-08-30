@@ -480,6 +480,55 @@ static void R_AddLeafSurfaces( mnode_t *node, int dlightBits)
 }
 #endif
 
+/* FIX (2026-08-30, Q3DM0/Q3DM1 opposite-wall-disappears investigation,
+ * on top of the earlier walls-disappear-at-distance fixes): visBounds
+ * was still gated on BOTH PVS (node->visframe) AND the per-node
+ * frustum-cull test below -- but that test is a tight box-vs-plane check
+ * that can flip its verdict on a borderline node from a tiny camera
+ * position/angle change, silently shrinking visBounds -- and therefore
+ * R_SetFarClip's zFar -- even though nothing about the geometry beyond
+ * that node changed. Fold a culled node's own bounds in before it gets
+ * pruned.
+ *
+ * v1 of this fix (same day) restricted this to LEAVES only, reasoning
+ * that an internal decision node whose box fully fails the test means
+ * every leaf inside it also fails it individually -- true, but beside
+ * the point: when an ANCESTOR node fails this test, R_RecursiveWorldNode
+ * returns right there and never visits the leaves underneath it at all,
+ * so a leaf-only fix never gets a chance to run for anything pruned at
+ * an ancestor level. Hardware-confirmed still reproducing after v1
+ * (Q3DM1, pure rotation at a fixed origin, visBounds min-Y flipping
+ * between 960/1152 depending on view angle) -- the exclusion was
+ * happening one or more tree levels above any leaf. Broadened to apply
+ * at every node level, not just leaves: a decision node's own
+ * borderline cull-test flip is exactly as marginal as a leaf's, by the
+ * same reasoning, it's just pruning more at once. Mirrors what
+ * R_AddBrushModelSurfaces already does for brush-entity bounds (folds
+ * unconditionally unless fully culled, no leaf-only special case).
+ * Trade-off, accepted: a large borderline decision node can make
+ * visBounds/zFar more generous than strictly needed for that one frame
+ * -- preferred over losing geometry. */
+static void R_AddCulledNodeBounds( mnode_t *node )
+{
+	if ( node->mins[0] < tr.viewParms.visBounds[0][0] )
+		tr.viewParms.visBounds[0][0] = node->mins[0];
+
+	if ( node->mins[1] < tr.viewParms.visBounds[0][1] )
+		tr.viewParms.visBounds[0][1] = node->mins[1];
+
+	if ( node->mins[2] < tr.viewParms.visBounds[0][2] )
+		tr.viewParms.visBounds[0][2] = node->mins[2];
+
+	if ( node->maxs[0] > tr.viewParms.visBounds[1][0] )
+		tr.viewParms.visBounds[1][0] = node->maxs[0];
+
+	if ( node->maxs[1] > tr.viewParms.visBounds[1][1] )
+		tr.viewParms.visBounds[1][1] = node->maxs[1];
+
+	if ( node->maxs[2] > tr.viewParms.visBounds[1][2] )
+		tr.viewParms.visBounds[1][2] = node->maxs[2];
+}
+
 static void R_RecursiveWorldNode( mnode_t *node, unsigned int planeBits, unsigned int dlightBits )
 {
 	do
@@ -487,6 +536,15 @@ static void R_RecursiveWorldNode( mnode_t *node, unsigned int planeBits, unsigne
 		unsigned int	newDlights[2];
 
 		// if the node wasn't marked as potentially visible, exit
+		/* REVERTED (2026-08-30, user-directed, hardware-measured):
+		 * folding PVS-excluded node bounds here (mirroring the frustum-
+		 * cull fold) DID fix the courtyard->corridor PVS case, confirmed
+		 * via r_novis 1 -- but cost 1-2fps on a 25fps target (4-8%
+		 * relative, "huge") and did NOT fix the other direction (corridor
+		 * end -> courtyard, a separate leaf-bounds-accuracy issue,
+		 * neither PVS nor frustum). Incomplete fix + real perf cost ->
+		 * not worth it. Back to plain PVS gate; zFar padding restored in
+		 * tr_main.c/R_SetFarClip to cover the gap this leaves instead. */
 		if (node->visframe != tr.visCount)
 			return;
 
@@ -502,7 +560,10 @@ static void R_RecursiveWorldNode( mnode_t *node, unsigned int planeBits, unsigne
 				r = BoxOnPlaneSide(node->mins, node->maxs, &tr.viewParms.frustum[0]);
 
 				if (r == 2)
+				{
+					R_AddCulledNodeBounds( node );
 					return;			// culled
+				}
 
 				if ( r == 1 )
 					planeBits &= ~1;	// all descendants will also be in front
@@ -513,7 +574,10 @@ static void R_RecursiveWorldNode( mnode_t *node, unsigned int planeBits, unsigne
 				r = BoxOnPlaneSide(node->mins, node->maxs, &tr.viewParms.frustum[1]);
 
 				if (r == 2)
+				{
+					R_AddCulledNodeBounds( node );
 					return;			// culled
+				}
 
 				if ( r == 1 )
 					planeBits &= ~2;	// all descendants will also be in front
@@ -524,7 +588,10 @@ static void R_RecursiveWorldNode( mnode_t *node, unsigned int planeBits, unsigne
 				r = BoxOnPlaneSide(node->mins, node->maxs, &tr.viewParms.frustum[2]);
 
 				if (r == 2)
+				{
+					R_AddCulledNodeBounds( node );
 					return;			// culled
+				}
 
 				if ( r == 1 )
 					planeBits &= ~4;	// all descendants will also be in front
@@ -535,7 +602,10 @@ static void R_RecursiveWorldNode( mnode_t *node, unsigned int planeBits, unsigne
 				r = BoxOnPlaneSide(node->mins, node->maxs, &tr.viewParms.frustum[3]);
 
 				if (r == 2)
+				{
+					R_AddCulledNodeBounds( node );
 					return;			// culled
+				}
 
 				if ( r == 1 )
 					planeBits &= ~8;	// all descendants will also be in front
