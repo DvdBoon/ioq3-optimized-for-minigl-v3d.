@@ -572,6 +572,17 @@ typedef struct {
 	vec3_t		pvsOrigin;		// may be different than or.origin for portals
 	qboolean	isPortal;		// true if this view is through a portal
 	qboolean	isMirror;		// the portal is a mirror, invert the face culling
+	qboolean	forceNewRenderPass;	// MiniGLV3D mirror-confinement fix: set by R_MirrorViewBySurface (tr_main.c)
+						// on the outer view's own viewParms, only right after that outer view's
+						// portal recursion returns -- tells RB_BeginDrawingView (tr_backend.c) to
+						// call qglMGLForceNewRenderPass() so this view gets a genuine fresh render
+						// pass (and therefore a real depth clear) instead of silently merging into
+						// the portal's still-open one. Never set for the portal's own view, and
+						// never set for an ordinary frame or a second stereo/anaglyph view -- see
+						// MiniGLV3D's force_new_pass comment (v3d_context.h) for why that distinction
+						// matters. Copied into drawSurfsCommand_t exactly like isPortal/isMirror
+						// already are (R_AddDrawSurfCmd's plain viewParms_t copy), no new command
+						// field needed.
 	int		frameSceneNum;		// copied from tr.frameSceneNum
 	int		frameCount;		// copied from tr.frameCount
 	cplane_t	portalPlane;		// clip anything behind this if mirroring

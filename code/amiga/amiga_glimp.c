@@ -457,7 +457,7 @@ static void GLW_InitExtensions( void )
  * against the exact source state that produced it. Must NOT be gated by
  * any logging-disable flag. Also baked into the output binary's own
  * filename (link_p5_main_gcc.sh) so the two always agree. */
-#define QUAKE3_BUILD_VERSION 212
+#define QUAKE3_BUILD_VERSION 229
 
 void GLimp_Init(void)
 {

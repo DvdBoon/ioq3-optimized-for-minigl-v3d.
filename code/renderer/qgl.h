@@ -79,6 +79,8 @@ extern void (APIENTRYP qglUnlockArraysEXT) (void);
 #define qglCallList glCallList
 #define qglCallLists glCallLists
 #define qglClear glClear
+/* ioq3 Q3DM0 mirror-confinement fix -- see MiniGLV3D's gl.h/context.c MGLForceNewRenderPass. */
+#define qglMGLForceNewRenderPass glMGLForceNewRenderPass
 #define qglClearAccum glClearAccum
 #define qglClearColor glClearColor
 #define qglClearDepth glClearDepth

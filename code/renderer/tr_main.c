@@ -785,7 +785,7 @@ static void R_SetupProjectionZ(viewParms_t *dest)
 
 	dest->projectionMatrix[2] = 0;
 	dest->projectionMatrix[6] = 0;
-	dest->projectionMatrix[10] = -( zFar + zNear ) * depth; // 
+	dest->projectionMatrix[10] = -( zFar + zNear ) * depth; //
 	dest->projectionMatrix[14] = -2 * zFar * zNear * depth; //
 	//dest->projectionMatrix[10] = -( zFar + zNear ) / depth;
 	//dest->projectionMatrix[14] = -2 * zFar * zNear / depth;
@@ -1281,6 +1281,14 @@ static qboolean R_MirrorViewBySurface (drawSurf_t *drawSurf, int entityNum)
 	R_RenderView (&newParms);
 
 	tr.viewParms = oldParms;
+
+	/* MiniGLV3D mirror-confinement fix: this outer view is about to resume
+	 * and draw its own complete scene right after the portal recursion
+	 * above -- tag it so RB_BeginDrawingView (tr_backend.c) knows to force
+	 * a genuine new render pass instead of silently continuing the
+	 * portal's still-open one. See viewParms_t's own comment (tr_local.h)
+	 * for why this specific view, and no other, needs the tag. */
+	tr.viewParms.forceNewRenderPass = qtrue;
 
 	return qtrue;
 }

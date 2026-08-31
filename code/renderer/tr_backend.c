@@ -509,6 +509,22 @@ static void RB_BeginDrawingView (void)
 {
 	int clearBits = 0;
 
+	/* MiniGLV3D mirror-confinement fix: this view is the one that resumes
+	 * right after a portal/mirror recursion (R_MirrorViewBySurface,
+	 * tr_main.c, set this on the outer view's own viewParms once its
+	 * recursive R_RenderView returned) -- force a genuine new render pass
+	 * before this view's own qglClear() below runs, so its depth clear is
+	 * real instead of silently merging into the portal's still-open pass.
+	 * Deliberately keyed to this specific flag, not just "any second view
+	 * this hardware frame" -- that wrongly also fires for stereo/anaglyph
+	 * rendering's second qglClear (SCR_UpdateScreen, cl_scrn.c), which
+	 * isn't a mirror and shouldn't pay this cost. See viewParms_t's own
+	 * comment (tr_local.h) for the full reasoning. */
+	if ( backEnd.viewParms.forceNewRenderPass )
+	{
+		qglMGLForceNewRenderPass();
+	}
+
 	// sync with gl if needed
 	if ( r_finish->integer == 1 && !glState.finishCalled )
 	{
