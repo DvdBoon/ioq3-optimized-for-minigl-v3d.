@@ -128,8 +128,11 @@ done
 echo "=== MiniGLV3D backend/hw (v3d_debug.c, -DDEBUG) ==="
 $GCC $MGLBASE -DDEBUG -c v3d_debug.c -o "$OUT/v3d_debug.o"
 cd /mnt/d/v3d_driver/MiniGLV3D/demos
-echo "=== MiniGLV3D demos (mglv3d_log_ioq3.c) ==="
-$GCC $MGLBASE -c mglv3d_log_ioq3.c -o "$OUT/mglv3d_log_ioq3.o"
+# mglv3d_log() CONSOLIDATED (2026-09-02): see build_ioq3_gccfresh_wsl_showcase.sh's
+# own comment for the full reasoning. mglv3d_log_noop.c by default; swap
+# to mglv3d_log_progdir.c for a debug build.
+echo "=== MiniGLV3D demos (mglv3d_log_noop.c) ==="
+$GCC $MGLBASE -c mglv3d_log_noop.c -o "$OUT/mglv3d_log_noop.o"
 echo "=== MiniGLV3D demos (mglv3d_build_version_noop.c) ==="
 $GCC $MGLBASE -c mglv3d_build_version_noop.c -o "$OUT/mglv3d_build_version_noop.o"
 
@@ -158,7 +161,7 @@ MINIGL_SRC="aclip context draw fog glu hclip init matrix others texture vertexar
 vertexbuffer_min vertexelements viewport"
 MINIGL_HW="v3d_assembler v3d_clbuf v3d_commands v3d_context v3d_debug v3d_device v3d_frame \
 v3d_hw v3d_mem_allocvec v3d_submit_timeout v3d_texture"
-MINIGL_DEMOS="mglv3d_build_version_noop mglv3d_log_ioq3"
+MINIGL_DEMOS="mglv3d_build_version_noop mglv3d_log_noop"
 
 MAINFILES="$BOTLIB $CLIENT $JPEG $ZLIB $QCOMMON $RENDERER $SERVER $AMIGA $SHARED $MINIGL_SRC $MINIGL_HW $MINIGL_DEMOS"
 MAINOBJS=""; for f in $MAINFILES; do MAINOBJS="$MAINOBJS $OUT/$f.o"; done

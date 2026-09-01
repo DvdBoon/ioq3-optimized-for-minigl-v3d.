@@ -258,8 +258,14 @@ done
 echo "=== MiniGLV3D backend/hw (v3d_debug.c, -DDEBUG) ==="
 $GCC $MGLBASE -DDEBUG -c v3d_debug.c -o "$OUT/v3d_debug.o"
 cd /mnt/d/v3d_driver/MiniGLV3D/demos
-echo "=== MiniGLV3D demos (mglv3d_log_ioq3.c) ==="
-$GCC $MGLBASE -c mglv3d_log_ioq3.c -o "$OUT/mglv3d_log_ioq3.o"
+# mglv3d_log() CONSOLIDATED (2026-09-02): was mglv3d_log_ioq3.c (real,
+# unconditional, hardcoded Work:PistormQ3/ path -- logged every launch,
+# even in this showcase build). Swapped for mglv3d_log_noop.c so showcase
+# builds produce no disk-log output by default. Swap to
+# mglv3d_log_progdir.c (writes PROGDIR:mglv3d_debug.log) for a debug
+# build instead. See reference_mglv3d_log_progdir.md.
+echo "=== MiniGLV3D demos (mglv3d_log_noop.c) ==="
+$GCC $MGLBASE -c mglv3d_log_noop.c -o "$OUT/mglv3d_log_noop.o"
 echo "=== MiniGLV3D demos (mglv3d_build_version_noop.c) ==="
 $GCC $MGLBASE -c mglv3d_build_version_noop.c -o "$OUT/mglv3d_build_version_noop.o"
 
@@ -291,12 +297,12 @@ MINIGL_SRC="aclip context draw fog glu hclip init matrix others texture vertexar
 vertexbuffer_min vertexelements viewport"
 MINIGL_HW="v3d_assembler v3d_clbuf v3d_commands v3d_context v3d_debug v3d_device v3d_frame \
 v3d_hw v3d_mem_allocvec v3d_submit_timeout v3d_texture"
-MINIGL_DEMOS="mglv3d_build_version_noop mglv3d_log_ioq3"
+MINIGL_DEMOS="mglv3d_build_version_noop mglv3d_log_noop"
 
 MAINFILES="$BOTLIB $CLIENT $JPEG $ZLIB $QCOMMON $RENDERER $SERVER $AMIGA $SHARED $MINIGL_SRC $MINIGL_HW $MINIGL_DEMOS"
 MAINOBJS=""; for f in $MAINFILES; do MAINOBJS="$MAINOBJS $OUT/$f.o"; done
 
-QUAKE3_BUILD_VERSION=229  # must match QUAKE3_BUILD_VERSION in code/amiga/amiga_glimp.c
+QUAKE3_BUILD_VERSION=230  # must match QUAKE3_BUILD_VERSION in code/amiga/amiga_glimp.c
 echo "=== LINK 1/4: quake3-68k-v${QUAKE3_BUILD_VERSION} (main) ==="
 # FIX (2026-08-27, bsdsocket-not-installed hard-crash investigation): -lnet
 # (clib2's separate "libnet" object set) pulled in a startup CONSTRUCTOR
