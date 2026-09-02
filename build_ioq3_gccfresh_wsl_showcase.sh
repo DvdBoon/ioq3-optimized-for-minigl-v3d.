@@ -302,7 +302,17 @@ MINIGL_DEMOS="mglv3d_build_version_noop mglv3d_log_noop"
 MAINFILES="$BOTLIB $CLIENT $JPEG $ZLIB $QCOMMON $RENDERER $SERVER $AMIGA $SHARED $MINIGL_SRC $MINIGL_HW $MINIGL_DEMOS"
 MAINOBJS=""; for f in $MAINFILES; do MAINOBJS="$MAINOBJS $OUT/$f.o"; done
 
-QUAKE3_BUILD_VERSION=232  # must match QUAKE3_BUILD_VERSION in code/amiga/amiga_glimp.c
+# Derived from the source marker, NOT hardcoded (2026-09-02). It used to be a
+# literal with a "must match amiga_glimp.c" comment, and it silently drifted:
+# the source was bumped to 233 while this stayed 232, so the link overwrote the
+# existing v232 binary with one that reports 233 at runtime -- exactly the
+# lost-a-test-binary gap the unique-build-name convention exists to prevent.
+# Same derivation glquake's build script has always used.
+QUAKE3_BUILD_VERSION=$(grep -oP '(?<=#define QUAKE3_BUILD_VERSION )\d+' /mnt/d/v3d_driver/ioq3-master/code/amiga/amiga_glimp.c)
+if [ -z "$QUAKE3_BUILD_VERSION" ]; then
+    echo "ERROR: could not read QUAKE3_BUILD_VERSION from code/amiga/amiga_glimp.c" >&2
+    exit 1
+fi
 echo "=== LINK 1/4: quake3-68k-v${QUAKE3_BUILD_VERSION} (main) ==="
 # FIX (2026-08-27, bsdsocket-not-installed hard-crash investigation): -lnet
 # (clib2's separate "libnet" object set) pulled in a startup CONSTRUCTOR
