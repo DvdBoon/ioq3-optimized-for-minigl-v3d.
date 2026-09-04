@@ -166,7 +166,19 @@ MINIGL_DEMOS="mglv3d_build_version_noop mglv3d_log_noop"
 MAINFILES="$BOTLIB $CLIENT $JPEG $ZLIB $QCOMMON $RENDERER $SERVER $AMIGA $SHARED $MINIGL_SRC $MINIGL_HW $MINIGL_DEMOS"
 MAINOBJS=""; for f in $MAINFILES; do MAINOBJS="$MAINOBJS $OUT/$f.o"; done
 
-QUAKE3_BUILD_VERSION=228
+# FIXED 2026-09-05: this was hardcoded to 228 while the real marker in
+# amiga_glimp.c had moved on to 235, so every main-only build emitted a
+# binary labelled v228 no matter what it actually contained -- silently
+# overwriting the real v228 and mislabelling itself. That is exactly the
+# lost-a-test-binary failure the unique-build-name convention exists to
+# prevent, and it is the second time version drift from a hardcoded copy has
+# bitten this project. Derived from source now, same as the showcase script
+# and glquake's, so it cannot drift again.
+QUAKE3_BUILD_VERSION=$(grep -oP '(?<=#define QUAKE3_BUILD_VERSION )\d+' /mnt/d/v3d_driver/ioq3-master/code/amiga/amiga_glimp.c)
+if [ -z "$QUAKE3_BUILD_VERSION" ]; then
+    echo "ERROR: could not read QUAKE3_BUILD_VERSION from code/amiga/amiga_glimp.c" >&2
+    exit 1
+fi
 echo "=== LINK: quake3-68k-v${QUAKE3_BUILD_VERSION} (main only) ==="
 $GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$BUILDOUT/quake3-68k-v${QUAKE3_BUILD_VERSION}" \
   $MAINOBJS -L"$LIBM020" -lm881 -lm -lc -lamiga
