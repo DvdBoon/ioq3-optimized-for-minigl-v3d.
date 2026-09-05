@@ -195,7 +195,18 @@ static qboolean GLW_StartDriverAndSetMode( int mode, int colorbits, qboolean ful
 	*/
 
 	glConfig.colorBits = depth; // colorbits;
-	glConfig.depthBits = 16;
+	/* 16 -> 32 on 2026-09-05: MiniGLV3D's depth buffer moved from D16 to D32F
+	 * after milestone_l26_depth_precision measured D16 losing a 1.0
+	 * world-unit separation between z=300 and z=1000 under a Quake-shaped
+	 * frustum -- well inside real map scale, and exactly the scale decals and
+	 * shadows sit at. This field is purely a REPORT of what the driver has;
+	 * there is no MiniGL pixel-format negotiation to request it, so changing
+	 * it here does not select anything. It is user-visible in two places
+	 * (the console's PIXELFORMAT line, tr_init.c, and the video menu's
+	 * Z(%d-bits), ui_video.c), and leaving it at 16 would simply have been
+	 * false. Note r_depthbits is registered (tr_init.c) and honoured by the
+	 * SDL backend, but has never done anything on this port. */
+	glConfig.depthBits = 32;
 	glConfig.stencilBits = 0;
 
 	/*
@@ -457,7 +468,7 @@ static void GLW_InitExtensions( void )
  * against the exact source state that produced it. Must NOT be gated by
  * any logging-disable flag. Also baked into the output binary's own
  * filename (link_p5_main_gcc.sh) so the two always agree. */
-#define QUAKE3_BUILD_VERSION 252
+#define QUAKE3_BUILD_VERSION 253
 
 void GLimp_Init(void)
 {
