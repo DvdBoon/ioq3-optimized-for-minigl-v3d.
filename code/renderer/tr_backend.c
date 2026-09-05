@@ -509,42 +509,23 @@ static void RB_BeginDrawingView (void)
 {
 	int clearBits = 0;
 
-	/* MiniGLV3D mirror-confinement fix: this view is the one that resumes
-	 * right after a portal/mirror recursion (R_MirrorViewBySurface,
-	 * tr_main.c, set this on the outer view's own viewParms once its
-	 * recursive R_RenderView returned) -- force a genuine new render pass
-	 * before this view's own qglClear() below runs, so its depth clear is
-	 * real instead of silently merging into the portal's still-open pass.
-	 * Deliberately keyed to this specific flag, not just "any second view
-	 * this hardware frame" -- that wrongly also fires for stereo/anaglyph
-	 * rendering's second qglClear (SCR_UpdateScreen, cl_scrn.c), which
-	 * isn't a mirror and shouldn't pay this cost. See viewParms_t's own
-	 * comment (tr_local.h) for the full reasoning. */
-	/* DISABLED FOR TEST (2026-09-05, v247) -- expected to be redundant now.
-	 * MiniGLV3D's GLClear splits the render pass by itself for any mid-frame
-	 * clear that has geometry behind it, reusing the very same force_new_pass
-	 * machinery this call sets (intermediate pass into scratch_color_mem,
-	 * composited back on the next tile load). This view's own qglClear below
-	 * is full-screen -- a mirror view's viewport is the whole screen, so
-	 * SetViewportAndScissor leaves the scissor at full drawable and the clear
-	 * takes the split path, not the scissored quad path -- so it now triggers
-	 * the identical split without this call.
+	/* A qglMGLForceNewRenderPass() call used to sit here, keyed to
+	 * backEnd.viewParms.forceNewRenderPass, to make the view resuming after a
+	 * portal/mirror recursion (R_MirrorViewBySurface, tr_main.c) start a
+	 * genuine new render pass -- otherwise its depth clear silently merged
+	 * into the portal's still-open pass. Removed 2026-09-05 (v247): MiniGLV3D
+	 * now splits the pass from glClear itself for any mid-frame clear with
+	 * geometry behind it, reusing the very same machinery that call set. This
+	 * view's own qglClear below is full-screen (a mirror view's viewport is
+	 * the whole screen, so SetViewportAndScissor leaves the scissor at full
+	 * drawable), so it takes the split path and the explicit call was
+	 * redundant. Hardware-confirmed on Q3DM0: the mirror is unchanged without
+	 * it. Portals therefore work through STANDARD glClear now, not a
+	 * MiniGLV3D-only entry point.
 	 *
-	 * Note the earlier v243 test, which disabled this and saw the reflection
-	 * escape the mirror, does NOT predict the outcome here: mid-frame glClear
-	 * did not split the pass at all in that build, so nothing replaced this
-	 * call. That gap is what closed.
-	 *
-	 * If Q3DM0's mirror is unchanged, this call and qglMGLForceNewRenderPass
-	 * can be removed from ioq3 entirely -- which means portals work through
-	 * STANDARD glClear rather than a MiniGLV3D-only entry point, for any
-	 * consumer. If it regresses, restore the four lines below. */
-#if 0
-	if ( backEnd.viewParms.forceNewRenderPass )
-	{
-		qglMGLForceNewRenderPass();
-	}
-#endif
+	 * viewParms_t.forceNewRenderPass and R_MirrorViewBySurface's assignment
+	 * to it are deliberately left in place -- harmless, and they document
+	 * which view this is for anyone re-deriving the mechanism later. */
 
 	// sync with gl if needed
 	if ( r_finish->integer == 1 && !glState.finishCalled )

@@ -574,15 +574,18 @@ typedef struct {
 	qboolean	isMirror;		// the portal is a mirror, invert the face culling
 	qboolean	forceNewRenderPass;	// MiniGLV3D mirror-confinement fix: set by R_MirrorViewBySurface (tr_main.c)
 						// on the outer view's own viewParms, only right after that outer view's
-						// portal recursion returns -- tells RB_BeginDrawingView (tr_backend.c) to
-						// call qglMGLForceNewRenderPass() so this view gets a genuine fresh render
-						// pass (and therefore a real depth clear) instead of silently merging into
-						// the portal's still-open one. Never set for the portal's own view, and
-						// never set for an ordinary frame or a second stereo/anaglyph view -- see
-						// MiniGLV3D's force_new_pass comment (v3d_context.h) for why that distinction
-						// matters. Copied into drawSurfsCommand_t exactly like isPortal/isMirror
-						// already are (R_AddDrawSurfCmd's plain viewParms_t copy), no new command
-						// field needed.
+						// portal recursion returns -- it marks the one view that must NOT merge its
+						// depth clear into the portal's still-open render pass. Never set for the
+						// portal's own view, nor for an ordinary frame or a second stereo/anaglyph
+						// view. Copied into drawSurfsCommand_t exactly like isPortal/isMirror already
+						// are (R_AddDrawSurfCmd's plain viewParms_t copy), no new command field needed.
+						//
+						// NOTHING READS THIS ANY MORE (2026-09-05). RB_BeginDrawingView used to call
+						// qglMGLForceNewRenderPass() on it; MiniGLV3D now splits the pass from glClear
+						// itself for any mid-frame clear with geometry behind it, so this view's own
+						// full-screen qglClear does the job unaided -- hardware-confirmed on Q3DM0.
+						// Kept because it still documents which view is special, and because it is
+						// the hook to restore if a case ever needs the split forced explicitly.
 	int		frameSceneNum;		// copied from tr.frameSceneNum
 	int		frameCount;		// copied from tr.frameCount
 	cplane_t	portalPlane;		// clip anything behind this if mirroring
