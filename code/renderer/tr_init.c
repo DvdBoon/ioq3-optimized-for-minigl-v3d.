@@ -1058,7 +1058,16 @@ void R_Register( void )
 	r_dynamiclight = ri.Cvar_Get( "r_dynamiclight", "1", CVAR_ARCHIVE );
 	r_dlightBacks = ri.Cvar_Get( "r_dlightBacks", "1", CVAR_ARCHIVE );
 	r_finish = ri.Cvar_Get ("r_finish", "0", CVAR_ARCHIVE);
-	r_textureMode = ri.Cvar_Get( "r_textureMode", "GL_NEAREST", CVAR_ARCHIVE ); // was GL_LINEAR_MIPMAP_NEAREST - Cowcat
+	/* 2026-09-05: restored to the stock Quake III default. Cowcat's original
+	 * note is kept below for provenance -- this was downgraded all the way to
+	 * GL_NEAREST, so ioq3 ran not merely unmipmapped but unfiltered, which was
+	 * a reasonable call while MiniGLV3D discarded every mip level above 0.
+	 * It stores chains now, so both halves of that downgrade are moot.
+	 *
+	 * Note this flips TWO things at once versus the old value: minification
+	 * gains mip levels, and magnification gains bilinear filtering. If a
+	 * before/after comparison looks surprising, that is why. */
+	r_textureMode = ri.Cvar_Get( "r_textureMode", "GL_LINEAR_MIPMAP_NEAREST", CVAR_ARCHIVE ); // was GL_NEAREST, and before that GL_LINEAR_MIPMAP_NEAREST - Cowcat
 	r_swapInterval = ri.Cvar_Get( "r_swapInterval", "0", CVAR_ARCHIVE | CVAR_LATCH );
 	r_gamma = ri.Cvar_Get( "r_gamma", "1", CVAR_ARCHIVE );
 	r_facePlaneCull = ri.Cvar_Get ("r_facePlaneCull", "1", CVAR_ARCHIVE );
