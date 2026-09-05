@@ -520,10 +520,31 @@ static void RB_BeginDrawingView (void)
 	 * rendering's second qglClear (SCR_UpdateScreen, cl_scrn.c), which
 	 * isn't a mirror and shouldn't pay this cost. See viewParms_t's own
 	 * comment (tr_local.h) for the full reasoning. */
+	/* DISABLED FOR TEST (2026-09-05, v247) -- expected to be redundant now.
+	 * MiniGLV3D's GLClear splits the render pass by itself for any mid-frame
+	 * clear that has geometry behind it, reusing the very same force_new_pass
+	 * machinery this call sets (intermediate pass into scratch_color_mem,
+	 * composited back on the next tile load). This view's own qglClear below
+	 * is full-screen -- a mirror view's viewport is the whole screen, so
+	 * SetViewportAndScissor leaves the scissor at full drawable and the clear
+	 * takes the split path, not the scissored quad path -- so it now triggers
+	 * the identical split without this call.
+	 *
+	 * Note the earlier v243 test, which disabled this and saw the reflection
+	 * escape the mirror, does NOT predict the outcome here: mid-frame glClear
+	 * did not split the pass at all in that build, so nothing replaced this
+	 * call. That gap is what closed.
+	 *
+	 * If Q3DM0's mirror is unchanged, this call and qglMGLForceNewRenderPass
+	 * can be removed from ioq3 entirely -- which means portals work through
+	 * STANDARD glClear rather than a MiniGLV3D-only entry point, for any
+	 * consumer. If it regresses, restore the four lines below. */
+#if 0
 	if ( backEnd.viewParms.forceNewRenderPass )
 	{
 		qglMGLForceNewRenderPass();
 	}
+#endif
 
 	// sync with gl if needed
 	if ( r_finish->integer == 1 && !glState.finishCalled )
@@ -580,7 +601,24 @@ static void RB_BeginDrawingView (void)
 	 * With the background quad temporarily disabled for a diagnostic,
 	 * nothing performs that refresh any more, so do it here instead, via
 	 * a real clear. Revert once the background quad is back. */
-	if ( backEnd.refdef.rdflags & RDF_NOWORLDMODEL )
+	/* SCOPED to full-screen views (2026-09-05). The block below was written
+	 * when MiniGLV3D's glClear ignored the scissor box entirely, so this
+	 * colour clear was always full-screen and applied retroactively at tile
+	 * load -- which is why its own comment above could claim no backdrop
+	 * underneath could ever be clobbered. The driver now honours the scissor
+	 * properly (milestone_l24_scissored_clear), so an RDF_NOWORLDMODEL view
+	 * with a SMALL viewport really does clear just its own rect -- and
+	 * CG_Draw3DModel's HUD 3D icons are exactly that, several per frame.
+	 * Hardware-reported: every icon gained a black box behind it.
+	 *
+	 * The full-screen menu case this was added for is unaffected: those
+	 * views set the refdef to the whole screen (ui_atoms.c, itself marked
+	 * TEMPORARY for the same reason). Removing both and reinstating the
+	 * ui_atoms.c background quad is still the documented proper cleanup --
+	 * this only stops the icons being damaged in the meantime. */
+	if ( ( backEnd.refdef.rdflags & RDF_NOWORLDMODEL )
+	     && backEnd.viewParms.viewportWidth  >= glConfig.vidWidth
+	     && backEnd.viewParms.viewportHeight >= glConfig.vidHeight )
 	{
 		clearBits |= GL_COLOR_BUFFER_BIT;
 		qglClearColor( 0.0f, 0.0f, 0.0f, 1.0f );
