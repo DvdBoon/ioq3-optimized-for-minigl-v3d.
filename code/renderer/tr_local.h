@@ -1098,6 +1098,7 @@ extern cvar_t	*r_stereoSeparation;		// separation of cameras for stereo renderin
 
 extern cvar_t	*r_stencilbits;			// number of desired stencil bits
 extern cvar_t	*r_depthbits;			// number of desired depth bits
+extern cvar_t	*r_mglExplosionDepth;		// 0 = force GEQUAL for rocketExplosion (default), 1 = real LEQUAL
 extern cvar_t	*r_colorbits;			// number of desired color bits, only relevant for fullscreen
 extern cvar_t	*r_texturebits;			// number of desired texture bits
 						// 0 = use framebuffer depth

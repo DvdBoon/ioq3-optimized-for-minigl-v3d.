@@ -1318,30 +1318,26 @@ static void RB_IterateStagesGeneric( shaderCommands_t *input )
 			else
 			*/
 
-			/* FIX (2026-08-23, re-added after the driver-level GEQUAL
-			 * override that used to cover this -- see draw.c's own comment --
-			 * turned out to defeat normal depth occlusion for fire/torch/lava
-			 * glow shaders throughout real gameplay, hardware-confirmed as
-			 * the cause of fire rendering through walls): force depth
-			 * test/write off for any RDF_NOWORLDMODEL scene's surfaces (menu
-			 * banner, connect-screen icons -- never real gameplay, which
-			 * always has a world model). Matches the background quad's own
-			 * GLS_DEPTHTEST_DISABLE state exactly, so both draws become pure
-			 * overdraw-by-order, sidestepping the depth buffer entirely for
-			 * menu scenes only -- gameplay draws are untouched, so this
-			 * can't reintroduce the fire-through-walls bug. Root cause of
-			 * the underlying depth-buffer mishandling (real 3D depth
-			 * test/write for the banner conflicting with the depth-inert 2D
-			 * background quad) still not chased further since this fix
-			 * works and can't affect gameplay. */
-			if ( backEnd.refdef.rdflags & RDF_NOWORLDMODEL )
-			{
-				GL_State( ( pStage->stateBits & ~GLS_DEPTHMASK_TRUE ) | GLS_DEPTHTEST_DISABLE );
-			}
-			else
-			{
-				GL_State( pStage->stateBits );
-			}
+			/* REMOVED 2026-09-05: a workaround used to sit here forcing depth
+			 * test/write OFF for every RDF_NOWORLDMODEL surface (menu banner,
+			 * connect-screen icons), added 2026-08-23 because the menu
+			 * banner's glow would not otherwise draw. Its root cause was
+			 * never found.
+			 *
+			 * Retested on hardware with a live toggle (r_mglMenuDepth, ioq3
+			 * v255) after MiniGLV3D's depth pipeline changed substantially --
+			 * early-Z derived per frame instead of pinned to LT_LE, depth
+			 * format D16 -> D32F, mid-frame glClear splitting the pass, and
+			 * the depth store skipped when unread. Letting menu surfaces use
+			 * their REAL depth state changed nothing: the banner still
+			 * rendered correctly. So the workaround was doing no work and is
+			 * gone. Menu scenes now go through the same path as everything
+			 * else.
+			 *
+			 * (The equivalent workaround for rocketExplosion is NOT gone --
+			 * the same retest showed real LEQUAL still renders it wrongly.
+			 * See g_mglv3d_force_geqal_scope below.) */
+			GL_State( pStage->stateBits );
 
 			/* FIX (2026-08-25, ioq3 explosion invisible-square/behind-wall
 			 * investigation): scoped by shader NAME (not GL-state signature --
@@ -1355,7 +1351,8 @@ static void RB_IterateStagesGeneric( shaderCommands_t *input )
 			 * rocketExplosion ONLY, the one actually hardware-tested. */
 			{
 				extern int g_mglv3d_force_geqal_scope;
-				g_mglv3d_force_geqal_scope = !strcmp( input->shader->name, "rocketExplosion" );
+				g_mglv3d_force_geqal_scope = ( !r_mglExplosionDepth->integer
+				                               && !strcmp( input->shader->name, "rocketExplosion" ) );
 			}
 
 			//
