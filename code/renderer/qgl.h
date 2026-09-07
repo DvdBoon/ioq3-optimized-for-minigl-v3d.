@@ -79,8 +79,11 @@ extern void (APIENTRYP qglUnlockArraysEXT) (void);
 #define qglCallList glCallList
 #define qglCallLists glCallLists
 #define qglClear glClear
-/* ioq3 Q3DM0 mirror-confinement fix -- see MiniGLV3D's gl.h/context.c MGLForceNewRenderPass. */
-#define qglMGLForceNewRenderPass glMGLForceNewRenderPass
+/* qglMGLForceNewRenderPass was here for the Q3DM0 mirror-confinement fix.
+ * Removed 2026-09-07: its only call site (RB_BeginDrawingView, tr_backend.c)
+ * was deleted when MiniGLV3D's GLClear began splitting the render pass by
+ * itself, so this alias had no users left. The driver still exports
+ * MGLForceNewRenderPass as a manual trigger for the same flag. */
 #define qglClearAccum glClearAccum
 #define qglClearColor glClearColor
 #define qglClearDepth glClearDepth
