@@ -473,7 +473,7 @@ static void GLW_InitExtensions( void )
  * against the exact source state that produced it. Must NOT be gated by
  * any logging-disable flag. Also baked into the output binary's own
  * filename (link_p5_main_gcc.sh) so the two always agree. */
-#define QUAKE3_BUILD_VERSION 278
+#define QUAKE3_BUILD_VERSION 280
 
 void GLimp_Init(void)
 {
@@ -575,93 +575,20 @@ void GLimp_EndFrame(void)
 
 	/* A real V3D render-pipeline stall (control thread genuinely wedged)
 	 * never recovers on its own -- every subsequent frame's deferred wait
-	 * (MGLFlushPendingRender, context.c) would just fail the same way
-	 * forever, looking like a soft lockup to the user instead of a clean
-	 * exit. Matches Quake2's own GLimp_EndFrame (gla_imp.c) check of this
-	 * same sticky flag.
+	 * (MGLFlushPendingRender, context.c) would fail the same way forever,
+	 * looking like a soft lockup. Exit through the standard fatal-error path,
+	 * as Quake2 (gla_imp.c) and glquake (gl_vidamiga.c) do.
 	 *
-	 * HW-CONFIRMED (2026-08-18): calling ri.Error(ERR_FATAL, ...) here
-	 * crashes with a real Amiga Guru (81000005), reproducible from a
-	 * clean cold boot -- ri.Error routes through Com_Error(ERR_FATAL,...)
-	 * (common.c), which runs VM_Forced_Unload_Start/CL_Shutdown/
-	 * SV_Shutdown/Com_Shutdown before finally calling Sys_Error -- a large
-	 * amount of engine teardown code this port has NEVER exercised before
-	 * (nothing had ever reached a fatal error this way until this check
-	 * existed), likely still assuming subsystems are further along than
-	 * they are this early (right at the start UI, cgame/game VMs not yet
-	 * loaded). Quake2's own equivalent (ri.Sys_Error) does NOT have this
-	 * problem -- Quake2's architecture routes it directly to the
-	 * platform's own minimal Sys_Error, with no engine-wide teardown at
-	 * all. Call Sys_Error() directly here too, bypassing Com_Error's
-	 * whole chain entirely -- matches Quake2's actual (safe) behavior,
-	 * and doing LESS on the way out is the right instinct anyway when
-	 * bailing out because the GPU itself may be wedged.
-	 *
-	 * HW-CONFIRMED round 2 (2026-08-18): no guru this time, but the real
-	 * Amiga screen stayed locked/open after exit -- user: "you didn't
-	 * unlock the screen on exit." Root cause: Sys_Error -> Sys_Exit
-	 * (amiga_main.c) only does NET_Shutdown/LeaveAmigaLibs/exit() -- it
-	 * never calls GLimp_Shutdown(), so mglDeleteContext()/MGLTerm() (the
-	 * calls that actually close the screen MiniGLV3D opened) never run.
-	 * The disk log confirms MGLFlushPendingRender's own STALL DIAG dump
-	 * completes in full, including its unconditional bitmapLock release
-	 * (context.c) -- that per-frame DMA-safety lock is NOT what's stuck;
-	 * it's the screen/window itself, only ever closed via the normal
-	 * GLimp_Shutdown() path, which this bail-out never reached. Call it
-	 * explicitly here first -- it's the SAME proven teardown the normal
-	 * exit path already uses (IN_Shutdown/GLW_RestoreGamma/GLW_Shutdown
-	 * -> mglDeleteContext/MGLTerm), not new/untested code like Com_Error's
-	 * chain was.
-	 *
-	 * HW-CONFIRMED round 3 (2026-08-18): GLimp_Shutdown() ALSO crashed with
-	 * the SAME Guru 81000005 -- twice now, from two different "run the
-	 * proper teardown" attempts (Com_Error's chain, and now
-	 * mglDeleteContext/MGLTerm). User correctly shot down my first theory
-	 * (freeing memory a still-in-flight GPU might read/write) -- a
-	 * genuinely STALLED control thread isn't concurrently doing anything,
-	 * there's no race to corrupt via. The real, better-grounded
-	 * explanation, matching this exact guru code's own history in this
-	 * project (see project_minigl_v3d_uif_texture_padding_fix.md's "Bug
-	 * 3" -- teardown code was thoroughly bisected and exonerated there;
-	 * the real cause was a texture-allocation bug corrupting the heap
-	 * much earlier, only ever detected later by whichever alloc/free call
-	 * happened to walk the damaged free-list): freeing ANYTHING via
-	 * MGLDeleteContext's chain (tex_FreeTextures/v3d_context_free/
-	 * v3d_free/FreeMtex/its own individual buffer frees) risks tripping
-	 * over pre-existing corruption from earlier in the run, regardless of
-	 * GPU state. The actual fix doesn't need any of those frees at all:
-	 * AmigaOS reclaims this whole process's own memory automatically on
-	 * exit() -- the ONLY thing that needs explicit closing is the Screen/
-	 * Window itself (a cross-process Intuition resource, not auto-
-	 * reclaimed). mglEmergencyCloseScreen() (context.c) does exactly that
-	 * and nothing else -- sidesteps the "which specific free is unsafe"
-	 * question entirely by never calling any of them.
-	 *
-	 * HW-CONFIRMED round 4 (2026-08-18): a DIFFERENT bug, found via the
-	 * startup bisection (test_exitstage) built for the memory-corruption
-	 * question -- stage 4 (right after S_Init/Paula) works cleanly once,
-	 * but launching the SAME binary again immediately (no reboot) gurus,
-	 * while stages 1-3 (before sound init) can be relaunched any number
-	 * of times with no issue. Root cause: SNDDMA_Init (amiga_snd.c)
-	 * installs a real interrupt vector (SetIntVector) for the Paula audio
-	 * interrupt; SNDDMA_Shutdown (same file) is the only thing that
-	 * restores it, and it's normally reached via S_Shutdown() ->
-	 * CL_Shutdown() -> Com_Error's full chain -- exactly the chain this
-	 * bail-out deliberately skips (it gurus for unrelated GPU-memory
-	 * reasons). Skipping it here left the Paula interrupt vector pointing
-	 * into THIS process's about-to-be-freed image; the NEXT launch's
-	 * audio interrupt (or leftover DMA) then calls into memory that
-	 * belongs to a different process now -- a real, separate bug from the
-	 * screen/memory one above, not another instance of it. S_Shutdown()
-	 * itself (snd_main.c) is minimal and safe to call in isolation (sound
-	 * interface shutdown, zero a struct, remove console commands) --
-	 * nothing GPU/memory-adjacent like Com_Error's chain. */
+	 * Until 2026-09-11 this bailed out through S_Shutdown +
+	 * mglEmergencyCloseScreen + Sys_Error, because on 2026-08-18 the full
+	 * teardown Guru'd (81000005) twice on a real stall. That crash was never
+	 * explained; the corruption sources found since (uninitialised CL packet
+	 * bits, cold-boot memory) were live then and are fixed, and the same
+	 * driver teardown, MGLDeleteContext, exits Quake2 and glquake cleanly on
+	 * every stall. The emergency function is gone from the driver. */
 	if (g_mglv3d_last_render_wait_result != 0)
 	{
-		extern void S_Shutdown(void);
-		S_Shutdown();
-		mglEmergencyCloseScreen();
-		Sys_Error("V3D render pipeline stalled (wait result=%d, 1=error 2=timeout) -- exiting cleanly rather than soft-locking\n",
+		ri.Error(ERR_FATAL, "V3D render pipeline stalled (wait result=%d, 1=error 2=timeout) -- exiting cleanly rather than soft-locking\n",
 			g_mglv3d_last_render_wait_result);
 	}
 
