@@ -1334,36 +1334,19 @@ static void RB_IterateStagesGeneric( shaderCommands_t *input )
 			 * gone. Menu scenes now go through the same path as everything
 			 * else.
 			 *
-			 * (The equivalent workaround for rocketExplosion is NOT gone --
-			 * the same retest showed real LEQUAL still renders it wrongly.
-			 * See g_mglv3d_force_geqal_scope below.) */
+			 * The equivalent workaround for rocketExplosion (2026-08-25, a
+			 * driver-side GEQUAL forcing scoped by shader name, live toggle
+			 * r_mglExplosionDepth) went the same way on 2026-09-10: its root
+			 * cause was MiniGLV3D ignoring glDepthMask for every draw but one,
+			 * so translucent surfaces wrote depth and occluded the explosion.
+			 * With glDepthMask honoured, real LEQUAL renders explosions
+			 * correctly and GEQUAL showed them through walls. */
 			GL_State( pStage->stateBits );
-
-			/* FIX (2026-08-25, ioq3 explosion invisible-square/behind-wall
-			 * investigation): scoped by shader NAME (not GL-state signature --
-			 * see draw.c's own comment on g_mglv3d_force_geqal_scope for why
-			 * that distinction matters), hardware-confirmed fix for the same
-			 * depth-comparison-direction issue already found (but never
-			 * root-caused) for the menu banner's glow. Originally extended to
-			 * all five explosion shaders by structural analysis, but that
-			 * caused a real regression (bullet impacts stopped rendering
-			 * entirely -- hardware-confirmed 2026-08-25), so scoped back to
-			 * rocketExplosion ONLY, the one actually hardware-tested. */
-			{
-				extern int g_mglv3d_force_geqal_scope;
-				g_mglv3d_force_geqal_scope = ( !r_mglExplosionDepth->integer
-				                               && !strcmp( input->shader->name, "rocketExplosion" ) );
-			}
 
 			//
 			// draw
 			//
 			R_DrawElements( input->numIndexes, input->indexes );
-
-			{
-				extern int g_mglv3d_force_geqal_scope;
-				g_mglv3d_force_geqal_scope = 0;
-			}
 		}
 
 		#endif

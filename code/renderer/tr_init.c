@@ -97,7 +97,6 @@ cvar_t	*r_logFile;
 
 cvar_t	*r_stencilbits;
 cvar_t	*r_depthbits;
-cvar_t	*r_mglExplosionDepth;
 cvar_t	*r_colorbits;
 cvar_t	*r_primitives;
 cvar_t	*r_texturebits;
@@ -1059,22 +1058,6 @@ void R_Register( void )
 	r_dynamiclight = ri.Cvar_Get( "r_dynamiclight", "1", CVAR_ARCHIVE );
 	r_dlightBacks = ri.Cvar_Get( "r_dlightBacks", "1", CVAR_ARCHIVE );
 	r_finish = ri.Cvar_Get ("r_finish", "0", CVAR_ARCHIVE);
-	/* 0 = force GEQUAL for rocketExplosion (the 2026-08-25 workaround for it
-	 * not rendering under the app's real LEQUAL); 1 = use real LEQUAL.
-	 *
-	 * KEPT as a live toggle, unlike its menu-scene counterpart. That one was
-	 * retested the same way on 2026-09-05 and turned out to be doing nothing,
-	 * so the workaround it gated was deleted (tr_shade.c). This one is still
-	 * load-bearing: with 1, the explosion renders WRONGLY on hardware, so the
-	 * forced GEQUAL is still required and its root cause is still unknown.
-	 *
-	 * Worth keeping because that root cause remains open and the driver's
-	 * depth pipeline keeps changing -- early-Z is now derived per frame, the
-	 * format is D32F, mid-frame glClear splits the pass. Any future change
-	 * could remove the need, and this makes re-testing a console command
-	 * rather than a rebuild. Deliberately NOT archived: a diagnostic should
-	 * not persist into a config and quietly change behaviour later. */
-	r_mglExplosionDepth = ri.Cvar_Get ("r_mglExplosionDepth", "0", 0);
 	/* 2026-09-05: restored to the stock Quake III default. Cowcat's original
 	 * note is kept below for provenance -- this was downgraded all the way to
 	 * GL_NEAREST, so ioq3 ran not merely unmipmapped but unfiltered, which was

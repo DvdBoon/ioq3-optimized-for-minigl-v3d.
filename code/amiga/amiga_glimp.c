@@ -165,6 +165,11 @@ static qboolean GLW_StartDriverAndSetMode( int mode, int colorbits, qboolean ful
 
 	ri.Printf(PRINT_ALL, "vertexbuffersize %d\n", (int)r_vertexbuffersize->value );
 
+	/* Real hardware polygon offset needs no opt-in any more (2026-09-10):
+	 * tr_shade.c's glEnable(GL_POLYGON_OFFSET_FILL) + glPolygonOffset(
+	 * r_offsetFactor, r_offsetUnits) drive MiniGLV3D directly. The stall that
+	 * once gated it is fixed (leftover reserved bits in replayed CL packets). */
+
 	if(!mglCreateContext(0, 0, glConfig.vidWidth, glConfig.vidHeight))
 	{
 		return qfalse;
@@ -468,7 +473,7 @@ static void GLW_InitExtensions( void )
  * against the exact source state that produced it. Must NOT be gated by
  * any logging-disable flag. Also baked into the output binary's own
  * filename (link_p5_main_gcc.sh) so the two always agree. */
-#define QUAKE3_BUILD_VERSION 256
+#define QUAKE3_BUILD_VERSION 278
 
 void GLimp_Init(void)
 {
