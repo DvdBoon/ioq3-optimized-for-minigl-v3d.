@@ -380,7 +380,12 @@ void RB_TakeScreenshot( int x, int y, int width, int height, char *fileName )
 	buffer[15] = height >> 8;
 	buffer[16] = 24;	// pixel size
 
-	qglReadPixels( x, y, width, height, GL_RGB, GL_UNSIGNED_BYTE, buffer+18 ); 
+	// MiniGLV3D (2026-09-15): glReadPixels now honours GL_PACK_ALIGNMENT, whose
+	// default of 4 pads every row whose width*3 is not a multiple of 4 -- this
+	// buffer holds exactly width*height*3 bytes, so read tightly packed.
+	qglPixelStorei( GL_PACK_ALIGNMENT, 1 );
+	qglReadPixels( x, y, width, height, GL_RGB, GL_UNSIGNED_BYTE, buffer+18 );
+	qglPixelStorei( GL_PACK_ALIGNMENT, 4 );
 
 	// swap rgb to bgr
 	c = 18 + width * height * 3;
@@ -556,7 +561,10 @@ void R_LevelShot( void )
 	buffer[14] = 128;
 	buffer[16] = 24;	// pixel size
 
-	qglReadPixels( 0, 0, glConfig.vidWidth, glConfig.vidHeight, GL_RGB, GL_UNSIGNED_BYTE, source ); 
+	// tightly packed, as in RB_TakeScreenshot: source is exactly vidWidth*vidHeight*3
+	qglPixelStorei( GL_PACK_ALIGNMENT, 1 );
+	qglReadPixels( 0, 0, glConfig.vidWidth, glConfig.vidHeight, GL_RGB, GL_UNSIGNED_BYTE, source );
+	qglPixelStorei( GL_PACK_ALIGNMENT, 4 );
 
 	// resample from source
 	xScale = glConfig.vidWidth / 512.0f;
