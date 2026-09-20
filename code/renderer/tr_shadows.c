@@ -184,9 +184,25 @@ void RB_ShadowTessEnd( void )
 	vec3_t		lightDir;
 	GLboolean	rgba[4];
 
-	//if ( glConfig.stencilBits < 4 ) // Cowcat
+	/* RESTORED 2026-09-20. This guard had been hollowed out to `{ //return; }`
+	 * -- the `if` and its `return` both commented -- so RB_ShadowTessEnd ran in
+	 * full on a context with no stencil buffer. That is what armed a black
+	 * screen: execution fell through to the qglColorMask(GL_FALSE...) below,
+	 * whose restore was also commented out, and nothing else in the renderer
+	 * turns colour writes back on. The other qglColorMask(GL_TRUE...) sites are
+	 * all behind r_anaglyphMode (tr_cmds.c:425, :485), and the RC_COLORMASK
+	 * command that would reset it on the non-anaglyph path is inside an #if 0
+	 * (tr_cmds.c:465-475). So with cg_shadows 2 the screen went black and
+	 * stayed black -- cg_shadows being CVAR_ARCHIVE, that persisted across
+	 * sessions for anyone who had ever typed it.
+	 *
+	 * MiniGLV3D reports stencilBits 0 (amiga/amiga_glimp.c), so this returns
+	 * immediately, which is exactly the upstream behaviour on a stencil-less
+	 * context: cg_shadows 2 becomes a harmless no-op instead of a black screen,
+	 * and the silhouette-edge work that produced nothing stops running too. */
+	if ( glConfig.stencilBits < 4 )
 	{
-		//return;
+		return;
 	}
 
 	VectorCopy( backEnd.currentEntity->lightDir, lightDir );
@@ -246,7 +262,12 @@ void RB_ShadowTessEnd( void )
 	qglColor3f( 0.2f, 0.2f, 0.2f );
 
 	// don't write to the color buffer
-	//qglGetBooleanv(GL_COLOR_WRITEMASK, rgba); // Cowcat
+	/* Save restored with the matching restore below (2026-09-20). Saving the
+	 * real mask rather than assuming all-TRUE matters because r_anaglyphMode
+	 * legitimately leaves a partial mask set. glGetBooleanv(GL_COLOR_WRITEMASK)
+	 * answers all four elements in this driver (MiniGLV3D others.c), which it
+	 * did not before the GL 1.1 audit work -- the enum could not even be named. */
+	qglGetBooleanv(GL_COLOR_WRITEMASK, rgba);
 	qglColorMask( GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE );
 
 	//qglEnable( GL_STENCIL_TEST ); // Cowcat
@@ -263,7 +284,12 @@ void RB_ShadowTessEnd( void )
 	R_RenderShadowEdges();
 
 	// reenable writing to the color buffer
-	//qglColorMask(rgba[0], rgba[1], rgba[2], rgba[3]); // Cowcat
+	/* Restored 2026-09-20 together with its save above. Unreachable today
+	 * because of the stencilBits guard at the top of this function, but it has
+	 * to be correct for the day stencil lands -- leaving a function that turns
+	 * colour writes off and never back on is what caused the black screen this
+	 * change fixes. */
+	qglColorMask(rgba[0], rgba[1], rgba[2], rgba[3]);
 }
 
 
