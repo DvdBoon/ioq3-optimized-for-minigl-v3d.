@@ -321,6 +321,15 @@ char *Sys_GetClipboardData(void)
 unsigned long __stack = 0x200000; // auto stack Cowcat
 #endif
 
+/* The GCC build uses clib2, which reads __stack_size (clib2's own dos.h) and
+ * references __stack nowhere -- so without this it ran on whatever stack the
+ * shell gave it. Same 2M Cowcat asked for above. The commented-out $STACK
+ * cookie would not help either: no CRT in this toolchain parses one (checked
+ * with strings over clib2 and libnix), it is an OS4 shell feature. */
+#ifdef __CLIB2__
+unsigned int __stack_size = 0x200000;
+#endif
+
 int main(int argc, char **argv)
 {
 	char 	*cmdline;
