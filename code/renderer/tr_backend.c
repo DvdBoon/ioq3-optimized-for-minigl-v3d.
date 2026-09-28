@@ -527,7 +527,24 @@ static void RB_BeginDrawingView (void)
 	 * to it are deliberately left in place -- harmless, and they document
 	 * which view this is for anyone re-deriving the mechanism later. */
 
-	// sync with gl if needed
+	/*
+	 * Read BOTH arms together -- the second one is easy to miss, and misreading
+	 * it inverts what this renderer does. RE_BeginFrame clears finishCalled each
+	 * frame, and RB_SwapBuffers finishes only `if (!glState.finishCalled)`. So:
+	 *
+	 *   r_finish 1, 3D frame  -> qglFinish() here, at the start of the view.
+	 *   r_finish 0, 3D frame  -> flag set WITHOUT finishing, and the swap then
+	 *                            skips its finish too: the frame finishes
+	 *                            NOWHERE and runs fully pipelined.
+	 *   2D-only frame         -> this function never runs, the flag stays false,
+	 *                            so the SWAP drains. Loading screens are 2D,
+	 *                            which is the only reason a level load never
+	 *                            stalls on a bitmap lock held across the gap.
+	 *
+	 * r_finish is therefore a runtime pipelining A/B with no rebuild. Measured
+	 * 2026-09-28: 45 fps either way, so the GPU render is already done by the
+	 * time the next view starts.
+	 */
 	if ( r_finish->integer == 1 && !glState.finishCalled )
 	{
 		qglFinish ();
