@@ -85,7 +85,7 @@ tr_sky tr_surface tr_world"
 SERVER="sv_bot sv_ccmds sv_client sv_game sv_init sv_main sv_net_chan sv_snapshot sv_world"
 AMIGA="amiga_glimp amiga_input amiga_main amiga_mhandler amiga_shared amiga_snd snd_int68k dll"
 SHARED="q_math q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 q_shared7 q_shared8"
-MINIGL_SRC="aclip context draw fog glu hclip init matrix others texture vertexarray \
+MINIGL_SRC="aclip context dlist draw fog glu hclip init light matrix others texture vertexarray \
 vertexbuffer_min vertexelements viewport"
 MINIGL_HW="v3d_assembler v3d_clbuf v3d_commands v3d_context v3d_debug v3d_device v3d_frame \
 v3d_hw v3d_mem_allocvec v3d_submit_timeout v3d_texture"
