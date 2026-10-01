@@ -27,6 +27,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "amiga_local.h"
 #include <mgl/gl.h> // needed now for vidpointer - Cowcat
+#ifdef USE_MINIGL_LIBRARY
+/* Routes every gl and mgl name through minigl.library. Must follow
+ * mgl/gl.h, whose direct-call macros would otherwise win. */
+#include "minigl_library_compat.h"
+#endif
 
 #pragma pack(push,2)
 

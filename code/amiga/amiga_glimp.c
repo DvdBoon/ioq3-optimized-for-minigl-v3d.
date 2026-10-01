@@ -49,6 +49,18 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #pragma pack(pop)
 
 #include <mgl/gl.h>
+#ifdef USE_MINIGL_LIBRARY
+/* Routes every gl and mgl name through minigl.library. Must follow
+ * mgl/gl.h, whose direct-call macros would otherwise win. */
+#include "minigl_library_compat.h"
+#endif
+
+#ifdef USE_MINIGL_LIBRARY
+/* The driver defines these when it is linked in. A library client links no
+ * driver objects, so it owns them -- same as glquakelib (gl_vidamiga.c). */
+struct IntuitionBase *IntuitionBase = NULL;
+static qboolean minigl_library_open = qfalse;
+#endif
 
 extern cvar_t *r_finish;
 cvar_t *r_closeworkbench;
@@ -256,7 +268,23 @@ static void GLW_Shutdown(void)
 {
 	mglDeleteContext();
 
+#ifdef USE_MINIGL_LIBRARY
+	/* MGLTerm is deliberately absent from the dispatch table -- the resident
+	 * library owns its own teardown. Releasing the library is this client's
+	 * whole job here. */
+	if (minigl_library_open)
+	{
+		MiniGLClose();
+		minigl_library_open = qfalse;
+	}
+	if (IntuitionBase)
+	{
+		CloseLibrary((struct Library *)IntuitionBase);
+		IntuitionBase = NULL;
+	}
+#else
 	MGLTerm();
+#endif
 
 	Sys_EventPort = NULL;
 }
@@ -264,8 +292,32 @@ static void GLW_Shutdown(void)
 static qboolean GLW_LoadOpenGL()
 {
 	qboolean fullscreen;
-	
+
+#ifdef USE_MINIGL_LIBRARY
+	/* A library client must bind the dispatch table before any gl call, and
+	 * MiniGLOpen validates the ABI while doing it, so a mismatched
+	 * minigl.library is refused here rather than producing wrong results
+	 * later. IntuitionBase comes with it: the driver owns that global in the
+	 * static build, and no driver objects are linked here. */
+	if (!IntuitionBase)
+		IntuitionBase = (struct IntuitionBase *)OpenLibrary("intuition.library", 36);
+	if ( !MiniGLOpen() )
+	{
+		ri.Printf(PRINT_ALL, "GLW_LoadOpenGL: MiniGLOpen failed -- minigl.library missing or ABI mismatch\n");
+		return qfalse;
+	}
+	minigl_library_open = qtrue;
+#endif
+
+#ifdef USE_MINIGL_LIBRARY
+	/* No MGLInit here. It is not in the dispatch table: the resident library
+	 * initialises itself, and MiniGLOpen above is this client's whole entry
+	 * point. glquakelib calls neither MGLInit nor MGLTerm for the same
+	 * reason. */
+	if ( 1 )
+#else
 	if ( MGLInit() )
+#endif
 	{
 		fullscreen = r_fullscreen->integer;
 		
@@ -275,7 +327,9 @@ static qboolean GLW_LoadOpenGL()
 			{
 				if (!GLW_StartDriverAndSetMode(3, r_colorbits->integer, fullscreen))
 				{
+#ifndef USE_MINIGL_LIBRARY
 					MGLTerm();
+#endif
 					return qfalse;
 				}
 			}
@@ -286,8 +340,10 @@ static qboolean GLW_LoadOpenGL()
 
 	ri.Printf(PRINT_ALL, "failed\n");
 
+#ifndef USE_MINIGL_LIBRARY
 	MGLTerm();
-	
+#endif
+
 	return qfalse;
 }
 
@@ -562,7 +618,12 @@ void GLimp_LogComment( char *comment )
 
 void GLimp_EndFrame(void)
 {
+#ifndef USE_MINIGL_LIBRARY
+	/* A driver-internal global, so it exists only when the driver is linked
+	 * into this executable. The resident library does not export it, and the
+	 * stall it reports is handled inside the library instead. */
 	extern int g_mglv3d_last_render_wait_result;
+#endif
 
 	if (r_finish->modified)
 	{
@@ -586,11 +647,13 @@ void GLimp_EndFrame(void)
 	 * bits, cold-boot memory) were live then and are fixed, and the same
 	 * driver teardown, MGLDeleteContext, exits Quake2 and glquake cleanly on
 	 * every stall. The emergency function is gone from the driver. */
+#ifndef USE_MINIGL_LIBRARY
 	if (g_mglv3d_last_render_wait_result != 0)
 	{
 		ri.Error(ERR_FATAL, "V3D render pipeline stalled (wait result=%d, 1=error 2=timeout) -- exiting cleanly rather than soft-locking\n",
 			g_mglv3d_last_render_wait_result);
 	}
+#endif
 
 	/*
 	if (!r_fullscreen->integer && !in_nograb->integer)

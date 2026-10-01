@@ -29,6 +29,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #ifdef AMIGAOS
 
 #include <mgl/gl.h>
+#ifdef USE_MINIGL_LIBRARY
+/* Routes every gl and mgl name through minigl.library. Must follow
+ * mgl/gl.h, whose direct-call macros would otherwise win. */
+#include "minigl_library_compat.h"
+#endif
 
 /* Real vertex-array multitexture (2026-08-25, r_vertexLight=0 stall/menu-
  * hang investigation): mgl/gl.h never defines GL_ADD -- MiniGLV3D doesn't

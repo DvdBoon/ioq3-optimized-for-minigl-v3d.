@@ -25,6 +25,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include <proto/exec.h>
 #include <mgl/gl.h>
+#ifdef USE_MINIGL_LIBRARY
+/* Routes every gl and mgl name through minigl.library. Must follow
+ * mgl/gl.h, whose direct-call macros would otherwise win. */
+#include "minigl_library_compat.h"
+#endif
 
 #if 0
 //struct MiniGLIFace *IMiniGL = 0;

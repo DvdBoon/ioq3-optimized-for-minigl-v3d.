@@ -119,6 +119,10 @@ static inline float __fctiw(register float f) {
 #define	MAC_STATIC
 #define __cdecl
 #define __declspec(x)
+/* clib2 <string.h> already defines stricmp, and redefining a macro with a
+ * different body is a diagnostic -- 250 of them in a full build, which
+ * buried every other warning. This spelling is the one the game wants. */
+#undef stricmp
 #define stricmp strcasecmp
 #define ID_INLINE inline
 #define	PATH_SEP	'/'
