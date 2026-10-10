@@ -245,6 +245,36 @@ void S_TransferPaintBuffer( int endtime )
 			// Amiga needs signed 8 bit data
 			char *out = (char *) pbuf;
 
+			if ( dma.splitchannels && dma.channels == 2 )
+			{
+				// Paula plays each half of the buffer on its own hardware
+				// channel: first half = right, second half = left
+				int half = dma.samples >> 1;
+				int frame_mask = half - 1;
+				int frame = s_paintedtime & frame_mask;
+				int l, r;
+
+				count = endtime - s_paintedtime;
+
+				while ( count-- > 0 )
+				{
+					l = p[0] >> 8;
+					r = p[1] >> 8;
+					p += 2;
+
+					if (l > 0x7fff) l = 0x7fff;
+					else if (l < -32768) l = -32768;
+
+					if (r > 0x7fff) r = 0x7fff;
+					else if (r < -32768) r = -32768;
+
+					out[frame] = r >> 8;
+					out[half + frame] = l >> 8;
+					frame = (frame + 1) & frame_mask;
+				}
+			}
+
+			else
 			while ( count-- > 0 )
 			{
 				val = *p >> 8;

@@ -83,7 +83,7 @@ tr_image_bmp tr_image_jpg tr_image_pcx tr_image_png tr_image_tga tr_init tr_ligh
 tr_marks tr_mesh tr_model tr_noise tr_scene tr_shade tr_shade_calc tr_shader tr_shadows \
 tr_sky tr_surface tr_world"
 SERVER="sv_bot sv_ccmds sv_client sv_game sv_init sv_main sv_net_chan sv_snapshot sv_world"
-AMIGA="amiga_glimp amiga_input amiga_main amiga_mhandler amiga_shared amiga_snd snd_int68k dll"
+AMIGA="amiga_glimp amiga_input amiga_main amiga_mhandler amiga_shared amiga_snd amiga_snd_ahi snd_int68k dll"
 SHARED="q_math q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 q_shared7 q_shared8"
 MINIGL_SRC="aclip context dlist draw fog glu hclip init light matrix others texture vertexarray \
 vertexbuffer_min vertexelements viewport"

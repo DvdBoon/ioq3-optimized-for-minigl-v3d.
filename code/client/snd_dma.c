@@ -733,7 +733,11 @@ static void S_Base_ClearSoundBuffer( void )
 
 	Com_Memset(s_rawend, 0, sizeof (s_rawend));
 
+	#ifdef AMIGAOS
+	if ( 0 ) // Amiga 8 bit output is signed, silence is 0
+	#else
 	if ( dma.samplebits == 8 )
+	#endif
 		clear = 0x80;
 
 	else

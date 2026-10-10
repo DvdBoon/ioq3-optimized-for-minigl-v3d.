@@ -69,6 +69,7 @@ typedef struct {
 	int			samplebits;
 	int			speed;
 	byte			*buffer;
+	int			splitchannels;			// Amiga Paula: stereo stored as two separate halves (right, then left), not interleaved
 } dma_t;
 
 #define START_SAMPLE_IMMEDIATE	0x7fffffff

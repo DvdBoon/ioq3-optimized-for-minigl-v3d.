@@ -21,15 +21,13 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 /*
-** amiga_snd.c -- Paula sound driver (2026-08-18)
+** amiga_snd.c -- Paula sound driver (2026-08-18) and the sound backend
+** dispatcher (2026-10-08)
 **
-** The original AHI-based implementation is parked, not deleted --
-** see code/amiga/amiga_snd_ahi.c.test and
-** project_minigl_v3d_ioq3_ahi_sound_parked.md. AHI was never actually
-** hardware-proven in this project (its own "recycled Quake 2 code"
-** comment was about unrelated code -- this project's real Quake2 uses
-** SDL, not AHI) and was the leading suspect for a non-deterministic
-** startup hang that localized inside S_Init on real hardware.
+** AHI lives in amiga_snd_ahi.c and is the default backend since v295
+** (hardware-confirmed through Paula and a USB sound card); this file's
+** Paula code is the fallback. In 2026-08 AHI was parked as the suspect
+** for a startup hang inside S_Init; the reworked backend has not shown it.
 **
 ** Ported from D:\v3d_driver\glquake\snd_paula.c (Frank Wille, modified
 ** by Matt Hey), glquake's real default sound path (AHI there is
@@ -142,7 +140,7 @@ static double Paula_FloatTime(void)
 }
 
 
-void SNDDMA_Shutdown(void)
+static void Paula_Shutdown(void)
 {
 	if (OldINTENA)
 	{
@@ -218,31 +216,12 @@ void SNDDMA_Shutdown(void)
 }
 
 
-qboolean SNDDMA_Init(void)
+static qboolean Paula_Init(int desired_speed)
 {
 	struct GfxBase	*GfxBase;
 	static const UBYTE channelalloc[2] = { 1 | 2, 4 | 8 };
 	int		channelnr;
-	int		desired_speed;
 	struct timeval	tv;
-
-	sndbits = Cvar_Get("sndbits", "8", CVAR_ARCHIVE | CVAR_ROM);
-	sndspeed = Cvar_Get("sndspeed", "22050", CVAR_ARCHIVE);
-	sndchannels = Cvar_Get("sndchannels", "2", CVAR_ARCHIVE | CVAR_ROM);
-
-	switch ((int)sndspeed->value)
-	{
-		case 48000:
-		case 44100:
-		case 22050:
-		case 11025:
-			desired_speed = (int)sndspeed->value;
-			break;
-
-		default:
-			desired_speed = 11025;
-			break;
-	}
 
 	Com_Printf("Paula sound initialisation\n");
 	Com_Printf("...Frequency: %d Hz\n", desired_speed);
@@ -283,6 +262,7 @@ qboolean SNDDMA_Init(void)
 	dma.samplebits = 8;
 	dma.samples = NSAMPLES;
 	dma.submission_chunk = 1;
+	dma.splitchannels = 1;	/* audio2 plays dmabuf (right), audio1 plays dmabuf + NSAMPLES/2 (left) */
 	samplepos = 0;
 	speed = (float)(dma.speed * dma.channels);
 
@@ -406,7 +386,7 @@ qboolean SNDDMA_Init(void)
 }
 
 
-int SNDDMA_GetDMAPos(void)
+static int Paula_GetDMAPos(void)
 {
 	int pos;
 
@@ -415,7 +395,95 @@ int SNDDMA_GetDMAPos(void)
 	if (pos >= NSAMPLES)
 		pos = 0;
 
-	return (samplepos = pos);
+	return pos;
+}
+
+
+/*
+** Backend dispatcher (2026-10-08). s_driver "ahi" (default) tries AHI
+** first and falls back to Paula if AHI fails to initialise; s_driver
+** "paula" skips AHI. Takes effect on snd_restart. A hang inside AHI init
+** cannot fall back -- start with +set s_driver paula, then set s_ahilog 1
+** and PROGDIR:ahi_init.log shows the last AHI step reached.
+*/
+
+extern qboolean AHISnd_Init(int speed);
+extern void AHISnd_Shutdown(void);
+extern int AHISnd_GetDMAPos(void);
+
+static cvar_t *s_driver;
+static enum { SND_NONE, SND_PAULA, SND_AHI } snd_backend = SND_NONE;
+
+
+qboolean SNDDMA_Init(void)
+{
+	int speed;
+
+	s_driver = Cvar_Get("s_driver", "ahi", CVAR_ARCHIVE);
+	sndbits = Cvar_Get("sndbits", "16", CVAR_ARCHIVE);	/* informational: Paula is 8 bit, AHI 16 bit */
+	sndspeed = Cvar_Get("sndspeed", "22050", CVAR_ARCHIVE);
+	sndchannels = Cvar_Get("sndchannels", "2", CVAR_ARCHIVE);	/* informational: both backends are stereo */
+
+	switch ((int)sndspeed->value)
+	{
+		case 48000:
+		case 44100:
+		case 22050:
+		case 11025:
+			speed = (int)sndspeed->value;
+			break;
+
+		default:
+			speed = 11025;
+			break;
+	}
+
+	samplepos = 0;
+
+	if (!Q_stricmp(s_driver->string, "ahi"))
+	{
+		if (AHISnd_Init(speed))
+		{
+			snd_backend = SND_AHI;
+			return qtrue;
+		}
+
+		Com_Printf("AHI failed, falling back to Paula\n");
+	}
+
+	if (Paula_Init(speed))
+	{
+		snd_backend = SND_PAULA;
+		return qtrue;
+	}
+
+	Paula_Shutdown();
+	snd_backend = SND_NONE;
+	return qfalse;
+}
+
+
+void SNDDMA_Shutdown(void)
+{
+	if (snd_backend == SND_AHI)
+		AHISnd_Shutdown();
+
+	else if (snd_backend == SND_PAULA)
+		Paula_Shutdown();
+
+	snd_backend = SND_NONE;
+}
+
+
+int SNDDMA_GetDMAPos(void)
+{
+	if (snd_backend == SND_AHI)
+		samplepos = AHISnd_GetDMAPos();
+
+	else if (snd_backend == SND_PAULA)
+		samplepos = Paula_GetDMAPos();
+
+	return samplepos;
 }
 
 
