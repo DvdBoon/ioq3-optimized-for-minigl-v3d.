@@ -409,7 +409,7 @@ void trap_SetPbClStatus( int status ) {
  * ui_signup.c/ui_specifyleague.c for the "GRank" online ranking service.
  * No UI_CL_UI_RANK*-style syscall number exists in ui_public.h and the
  * service's only real backend (server/sv_rankings.c, game/g_rankings.c)
- * is itself excluded from makefile.68k_vbcc's own build lists -- there is
+ * is itself left out of build_ioq3_minigllib_wsl.sh's link lists -- there is
  * nothing on the other end of a syscall to reach, so these are plain
  * stubs rather than real syscall wrappers, matching grank_status_t's own
  * "UI-only, backend already absent" situation in ui_local.h. */

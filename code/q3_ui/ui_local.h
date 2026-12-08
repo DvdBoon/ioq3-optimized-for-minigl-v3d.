@@ -26,8 +26,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 /* grank_status_t / QGR_STATUS_* -- status codes for the "GRank" online
  * ranking service (ui_rankings.c, ui_rankstatus.c, ui_signup.c). The real
  * SDK header defining these isn't part of this tree, and its only real
- * backend (server/sv_rankings.c, game/g_rankings.c) is itself excluded
- * from makefile.68k_vbcc's own OBJS/OBJQAGAME lists -- the service was
+ * backend (server/sv_rankings.c, game/g_rankings.c) is itself left out
+ * of build_ioq3_minigllib_wsl.sh's link lists -- the service was
  * already non-functional in the original Amiga port, only these UI menu
  * screens still reference the type. Values enumerated here are exactly
  * the ones actually referenced across the 3 UI files that use this type

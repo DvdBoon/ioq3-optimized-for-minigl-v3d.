@@ -1,13 +1,10 @@
 #!/bin/bash
-# ioq3 as a minigl.library CLIENT (2026-10-01). The sibling of
-# build_ioq3_gccfresh_wsl_showcase.sh, which compiles the driver INTO the
-# executable; this one links the import stub and calls into the resident
-# library instead, the way glquakelib, Quake2's ref_gl_shared and glxsglut
-# already do. ioq3 was the one port with no library build.
+# ioq3 as a minigl.library CLIENT (2026-10-01): the main executable links the
+# import stub and calls into the resident library, the way glquakelib,
+# Quake2's ref_gl_shared and glxsglut do.
 #
-# Only the MAIN executable differs. cgame/qagame/ui touch no GL, so this
-# script builds and links the main exe alone -- run the showcase script for
-# the three DLLs.
+# Builds and links all four: the main executable, cgame68k.dll, qagame68k.dll
+# and ui68k-v<N>.dll. The three DLLs touch no GL.
 #
 # Three things a library client needs that the static build does not:
 #   -DUSE_MINIGL_LIBRARY   gates the two places amiga_glimp.c reaches into
@@ -295,7 +292,7 @@ if [ -z "$QUAKE3_BUILD_VERSION" ]; then
     echo "ERROR: could not read QUAKE3_BUILD_VERSION from code/amiga/amiga_glimp.c" >&2
     exit 1
 fi
-echo "=== LINK: quake3-68k-minigllib-v${QUAKE3_BUILD_VERSION} (main, library client) ==="
+echo "=== LINK 1/4: quake3-68k-minigllib-v${QUAKE3_BUILD_VERSION} (main, library client) ==="
 # FIX (2026-08-27, bsdsocket-not-installed hard-crash investigation): -lnet
 # (clib2's separate "libnet" object set) pulled in a startup CONSTRUCTOR
 # (socket_init_exit.c) that unconditionally calls OpenLibrary("bsdsocket.
@@ -313,5 +310,42 @@ $GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$BUILDOUT/quake3-68k-minigllib-v${QUAKE
   $MAINOBJS -L"$SHAREDLIB" -lminigl -L"$LIBM020" -lm881 -lm -lc -lamiga
 echo "LINK exit=$? -- output: $BUILDOUT/quake3-68k-minigllib-v${QUAKE3_BUILD_VERSION}"
 
+CGFILES="cg_main cg_consolecmds cg_draw cg_drawtools cg_effects cg_ents \
+cg_event cg_info cg_localents cg_marks cg_players cg_playerstate \
+cg_predict cg_scoreboard cg_servercmds cg_snapshot cg_syscalls cg_view \
+cg_weapons cg_particles bg_lib bg_misc bg_pmove bg_slidemove q_math \
+q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 q_shared7 q_shared8 \
+ui_shared amiga_cgame dll dllimport dllstartup"
+CGOBJS=""; for f in $CGFILES; do CGOBJS="$CGOBJS $CGOUT/$f.o"; done
+echo "=== LINK 2/4: cgame68k.dll ==="
+$GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$BUILDOUT/cgame68k.dll" $CGOBJS -L"$LIBM020" -lm881 -lm -lamiga
+echo "LINK exit=$? -- output: $BUILDOUT/cgame68k.dll"
 
-echo "=== main executable built as a minigl.library client ==="
+QAFILES="amiga_game g_main ai_chat ai_cmd ai_dmnet ai_dmq3 ai_main ai_team \
+ai_vcmd bg_misc bg_pmove bg_slidemove g_active g_arenas g_bot g_client \
+g_cmds g_combat g_items g_mem g_misc g_missile g_mover g_session g_spawn \
+g_svcmds g_syscalls g_target g_team g_trigger g_utils g_weapon q_math \
+q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 q_shared7 q_shared8 \
+dll dllimport dllstartup"
+QAOBJS=""; for f in $QAFILES; do QAOBJS="$QAOBJS $QAOUT/$f.o"; done
+echo "=== LINK 3/4: qagame68k.dll ==="
+$GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$BUILDOUT/qagame68k.dll" $QAOBJS -L"$LIBM020" -lm881 -lm -lamiga
+echo "LINK exit=$? -- output: $BUILDOUT/qagame68k.dll"
+
+UIFILES="ui_addbots ui_atoms ui_cdkey ui_cinematics ui_confirm ui_connect \
+ui_controls2 ui_credits ui_demo2 ui_display ui_gameinfo ui_ingame \
+ui_loadconfig ui_main ui_menu ui_mfield ui_mods ui_network ui_options \
+ui_playermodel ui_players ui_playersettings ui_preferences ui_qmenu \
+ui_removebots ui_saveconfig ui_serverinfo ui_servers2 ui_setup ui_sound \
+ui_sparena ui_specifyserver ui_specifyleague ui_splevel ui_sppostgame \
+ui_spskill ui_startserver ui_team ui_teamorders ui_video ui_login \
+ui_rankings ui_spreset ui_rankstatus ui_signup ui_syscalls q_math \
+q_shared1 q_shared2 q_shared3 q_shared4 q_shared5 q_shared6 q_shared7 q_shared8 \
+bg_misc amiga_ui dll dllimport dllstartup"
+UIOBJS=""; for f in $UIFILES; do UIOBJS="$UIOBJS $UIOUT/$f.o"; done
+UI_BUILD_VERSION=198
+echo "=== LINK 4/4: ui68k-v${UI_BUILD_VERSION}.dll ==="
+$GCC -mcpu=68020 -m68881 -mcrt=clib2 -o "$BUILDOUT/ui68k-v${UI_BUILD_VERSION}.dll" $UIOBJS -L"$LIBM020" -lm881 -lm -lamiga
+echo "LINK exit=$? -- output: $BUILDOUT/ui68k-v${UI_BUILD_VERSION}.dll (rename to ui68k.dll when deploying)"
+
+echo "=== all four built; the main executable as a minigl.library client ==="
