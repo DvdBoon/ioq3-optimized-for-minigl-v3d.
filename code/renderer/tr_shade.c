@@ -1292,6 +1292,15 @@ static void RB_IterateStagesGeneric( shaderCommands_t *input )
 		 * scope) the single-texture sub-path below still needs. */
 		if ( pStage->bundle[1].image[0] != 0 )
 		{
+			/* The stage's own colours, as the branch above sets them: with
+			 * the array off (RB_StageIteratorGeneric disables it for a
+			 * multitexture shader) every vertex takes whatever glColor was
+			 * last set, and GL_MODULATE on unit 0 multiplies it in. */
+			if ( !setArraysOnce )
+			{
+				qglEnableClientState( GL_COLOR_ARRAY );
+				qglColorPointer( 4, GL_UNSIGNED_BYTE, 0, input->svars.colors );
+			}
 			DrawMultitextured( input, stage );
 		}
 
